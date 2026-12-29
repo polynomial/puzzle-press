@@ -46,6 +46,7 @@ The entire toolchain for designing and checking puzzles is written in [Blood](ht
 Start with Nix on Apple Silicon macOS with Xcode Command Line Tools or x86-64 Linux. The flake retrieves the pinned Blood 0.0.26 binary and verifies its SHA-256 digest. Run the compiler checks, tests, full solve, replay, export and native project comparison from the repository root.
 
 ```sh
+nix develop -c blood pkg fetch
 nix develop -c blood run --release -- check
 ```
 

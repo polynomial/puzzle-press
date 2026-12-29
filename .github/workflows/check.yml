@@ -19,8 +19,8 @@ jobs:
         with:
           extra_nix_config: |
             substituters = https://cache.nixos.org
-      - run: nix develop -c blood pkg fetch --frozen
-      - run: nix develop -c blood run --release -- cache
-      - run: nix develop -c blood run --release -- check
+      - run: nix develop -c blood pkg fetch
+      - run: nix develop -c blood run --frozen --release -- cache
+      - run: nix develop -c blood run --frozen --release -- check
       - name: Confirm published files match their sources
-        run: git diff --exit-code -- prints docs
+        run: git diff --exit-code -- package.lock prints docs
