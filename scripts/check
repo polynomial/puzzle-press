@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+blood check
+blood lint
+BLOOD_NO_VERDICT_CACHE=1 blood test
+blood build press.main --release -o build/press
+python3 scripts/build.py
+python3 scripts/tests.py

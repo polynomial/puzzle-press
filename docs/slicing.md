@@ -1,0 +1,38 @@
+# From a download to the A1
+
+## On a phone
+
+Save [the catalog](https://www.huugs.com/puzzle-press/) to your home screen. Each dark button downloads an A1 project from GitHub. If your browser shows a preview, use its download or share menu. Save the file to Files or Downloads and share it with a computer running Bambu Studio.
+
+For a repeat, a cloud print may be available in **Bambu Handy → Me → Print History → Print Again** on the same account. Check the bed, filament and job before confirming. [Users describe the reprint control here](https://github.com/bambulab/BambuStudio/issues/5889).
+
+[Bambu’s one-step printing guide](https://blog.bambulab.com/makerworld-one-step-printing/) describes the separate MakerWorld route. It uses a published print profile and cloud slicing. These GitHub downloads have no matching MakerWorld listings. Plan on Studio for the first print. See also the [Handy discussion about local files](https://forum.bambulab.com/t/open-stl-or-3mf-files-directly-in-the-app/92605).
+
+## At the printer
+
+1. Open a file ending in **-a1.3mf** as a project in [Bambu Studio](https://bambulab.com/en/download/studio). Choose the plain 3MF to keep your own presets, or import the full-plate STL in millimeters.
+2. Match the actual printer, nozzle, plate and spool. The projects use the [A1](https://cdn1.bambulab.com/documentation/quick-start-a75adcb1d5d5e/Quick%20Start%20Guide%20for%20A1.pdf#page=22), 0.4 mm nozzle, Textured PEI, Generic PLA and 0.20 mm Standard. Keep 100% scale, supplied orientation, supports off and no brim.
+3. Choose **Slice plate → Preview**. Inspect the first layer for separated parts, check openings and look for warnings. For Switchback check the roofs of the side ports. Confirm the plate is clear, then choose **Print plate** when ready.
+4. Start with Fit Key and let it cool. [Check the fit and play](play.md).
+
+## What was checked
+
+[Bambu Studio 02.09.02.65](https://github.com/bambulab/BambuStudio/releases/tag/v02.09.02.65) on Apple Silicon produced one plate of temporary G-code for each of the [15 files](slice-check.txt). The native projects were reopened with their own embedded presets. The CLI in macOS Studio 02.02.00.85 crashed during plate setup on this machine. The newer version completed the same task.
+
+The checker confirms the effective preset values, nonzero layers and the object count for each 3MF. G-code and local configuration stay out of Git. Slicer estimates can change with software, spool, calibration and printer settings. No physical fit, print, cord movement or Handy reprint is verified yet.
+
+## Rebuild projects locally
+
+The default executable is inside `/Applications/BambuStudio.app`. To use a different installation, pass both `--studio` with its executable and `--profiles` with the matching `Contents/Resources/profiles/BBL` directory.
+
+```sh
+# Regenerate plain files and illustrations after changing a design.
+nix develop -c bash -c 'mkdir -p build && blood build press.main --release -o build/press && python3 scripts/build.py'
+# Export native projects, reopen, compare geometry and slice with embedded settings.
+nix develop -c python3 scripts/slice-studio.py --export prints/*.3mf
+nix develop -c scripts/check
+# Slice every format without sending a job. Refresh the recorded log after a change.
+nix develop -c python3 scripts/slice-studio.py prints/*.3mf prints/*.stl prints/a1/*.3mf > docs/slice-check.txt
+```
+
+Each file gets an isolated working directory under `build/slicing/`. Studio writes dates and object IDs into native projects, so those archives are compared by geometry and settings. The plain meshes rebuild byte for byte.

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Use the upstream binary distribution until Blood is packaged in nixpkgs.
+set -euo pipefail
+version=0.0.26
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64)
+    platform=macos-arm64
+    digest=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+    # Blood's native macOS linker uses Xcode's xcrun. Let it find its own SDK.
+    unset SDKROOT DEVELOPER_DIR NIX_CFLAGS_COMPILE NIX_LDFLAGS
+    ;;
+  Linux-x86_64)
+    platform=linux-x86_64
+    digest=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+    ;;
+  *) echo 'Use Apple Silicon macOS or x86_64 Linux.' >&2; exit 1 ;;
+esac
+root="${XDG_CACHE_HOME:-$HOME/.cache}/puzzle-press"
+dir="$root/blood-$version-$platform"
+if [[ ! -x "$dir/blood" ]]; then
+  url="https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$platform.tar.gz"
+  archive=$(nix store prefetch-file --json --expected-hash "$digest" "$url" |
+    python3 -c 'import json,sys; print(json.load(sys.stdin)["storePath"])')
+  mkdir -p "$root"
+  temp=$(mktemp -d "$root/toolchain.XXXXXX")
+  trap 'rm -rf "$temp"' EXIT
+  tar -xzf "$archive" -C "$temp"
+  mv "$temp" "$dir"
+fi
+export BLOOD_DB="${BLOOD_DB:-${XDG_CACHE_HOME:-$HOME/.cache}/puzzle-press/blood-$version}"
+exec "$dir/blood" "$@"

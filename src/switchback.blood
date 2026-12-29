@@ -1,0 +1,38 @@
+namespace press
+
+// Linear cell = x + 3*y + 9*z. A knot must face outside the cube.
+fn walk(s: str, used: u64, axis: u64, mut path: Vec<u64>) -> bool {
+    let n = path.len()
+    let at = path[n-1]
+    if n == 27 {
+        let prev = path[n-2]
+        return (prev < at && (at / axis) % 3 == 2) || (prev > at && (at / axis) % 3 == 0)
+    }
+    for step in [1u64, 3, 9] {
+        if (s.byte(n-1) == 83) != (step == axis) { continue }
+        for plus in [true, false] {
+            let edge = (at / step) % 3
+            if (plus && edge == 2) || (!plus && edge == 0) { continue }
+            let next = if plus { at+step } else { at-step }
+            let bit = 1u64 << next
+            if used & bit != 0 { continue }
+            path.push(next)
+            if walk(s, used | bit, step, mut path) { return true }
+            let _ = path.pop() ?? 0
+        }
+    }
+    false
+}
+
+pub fn fold(s: str) -> Vec<u64> {
+    if s.len() != 27 || !s.starts_with("K") || !s.ends_with("K") { return [] }
+    for i in 1..26u64 { if s.byte(i) != 83 && s.byte(i) != 76 { return [] } }
+    // The design requires a corner start. Rotation fixes its first step.
+    let path: Vec<u64> = [0,1]
+    if walk(s, 3, 1, mut path) { return path }
+    []
+}
+
+test "a fourth cube in a straight run would leave the box" {
+    assert fold("KSSLLLLLLLLLLLLLLLLLLLLLLLK").is_empty()
+}

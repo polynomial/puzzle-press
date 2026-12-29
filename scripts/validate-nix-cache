@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+"""Check the actual shell inputs on each host before publishing changes."""
+import json
+import subprocess
+import urllib.request
+from pathlib import Path
+
+inputs = json.loads(subprocess.check_output(["nix", "eval", "--json", ".#toolPaths"]))
+for system, paths in inputs.items():
+    for path in paths:
+        name = Path(path).name
+        url = "https://cache.nixos.org/" + name.split("-")[0] + ".narinfo"
+        with urllib.request.urlopen(url, timeout=15) as response:
+            if f"StorePath: {path}\n" not in response.read().decode():
+                raise SystemExit(f"Missing cache entry for {system} {path}")
+        print(system, name, "cached")

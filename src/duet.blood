@@ -1,0 +1,59 @@
+namespace press
+
+const FULL: u64 = (1u64 << 27) - 1
+
+/// A piece can descend if every cell below it is already filled or belongs
+/// to that same piece. This gives a construction without threading pieces.
+pub fn stacking(pieces: Vec<u64>) -> Vec<u64> {
+    let order: Vec<u64> = []
+    let placed: u64 = 0
+    while order.len() < pieces.len() {
+        let before = placed
+        for i in 0..pieces.len() {
+            let p = pieces[i]
+            if p & placed != 0 { continue }
+            if (p >> 9) & (placed | p) == p >> 9 {
+                placed |= p
+                order.push(i)
+            }
+        }
+        if before == placed { return [] }
+    }
+    order
+}
+
+/// Cover the first empty cell. One mask per tile, indexed by its plate label.
+/// Identical outlines in different orientations are deduplicated by the caller.
+fn cover(choices: Vec<Vec<u64>>, cube: bool, used: u64, mut answer: Vec<u64>) -> bool {
+    if used == FULL {
+        return !answer.contains(0) && (!cube || stacking(answer).len() == answer.len())
+    }
+    let hole: u64 = 1
+    while used & hole != 0 { hole <<= 1 }
+    for i in 0..choices.len() {
+        if answer[i] != 0 { continue }
+        for p in choices[i] {
+            if p & hole == 0 || p & used != 0 || p > FULL { continue }
+            answer[i] = p
+            if cover(choices, cube, used | p, mut answer) { return true }
+            answer[i] = 0
+        }
+    }
+    false
+}
+
+pub fn pack(choices: Vec<Vec<u64>>, cube: bool) -> Vec<u64> {
+    let answer = Vec.filled<u64>(choices.len(), 0)
+    if cover(choices, cube, 0, mut answer) { return answer }
+    []
+}
+
+test "a tiling cannot use the same cell twice or leave a tile out" {
+    assert pack([[1], [FULL]], false).is_empty()
+    assert pack([[1], [FULL - 1]], false).len() == 2
+}
+
+test "a crossing that traps both pieces cannot be dropped in from above" {
+    assert stacking([1 | (2 << 9), 2 | (1 << 9)]).is_empty()
+    assert stacking([1 << 9, 1])[0] == 1
+}

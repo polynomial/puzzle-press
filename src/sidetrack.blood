@@ -1,0 +1,60 @@
+namespace press
+
+/// Three bits per block store its offset in its lane. The track lists
+/// contain one board mask for each legal offset, ordered left/up first.
+fn offset(state: u64, i: u64) -> u64 { (state >> (3*i)) & 7 }
+
+pub fn route(tracks: Vec<Vec<u64>>, start: Vec<u64>) -> Vec<u64> {
+    if tracks.is_empty() || tracks.len() != start.len() || tracks.len() > 21 { return [] }
+    let initial: u64 = 0
+    let taken: u64 = 0
+    for i in 0..tracks.len() {
+        if start[i] >= tracks[i].len() || tracks[i].len() > 8 { return [] }
+        let bits = tracks[i][start[i]]
+        if taken & bits != 0 { return [] }
+        taken |= bits
+        initial |= start[i] << (3*i)
+    }
+    let queue: Vec<u64> = [initial]
+    let parent = Map.new<u64,u64>()
+    parent.insert(initial,initial)
+    let head: u64 = 0
+    while head < queue.len() {
+        let state = queue[head]
+        head += 1
+        if offset(state,0) + 1 == tracks[0].len() {
+            let path: Vec<u64> = [state]
+            let cursor = state
+            while cursor != initial {
+                cursor = parent.get(cursor) ?? initial
+                path.push(cursor)
+            }
+            return [path[path.len()-i-1] for i in 0..path.len()]
+        }
+        let occupied: u64 = 0
+        for i in 0..tracks.len() { occupied |= tracks[i][offset(state,i)] }
+        for i in 0..tracks.len() {
+            let pos = offset(state,i)
+            let others = occupied ^ tracks[i][pos]
+            for forward in [true,false] {
+                let k = pos
+                while (forward && k+1 < tracks[i].len()) || (!forward && k > 0) {
+                    k = if forward { k+1 } else { k-1 }
+                    if tracks[i][k] & others != 0 { break }
+                    let next = state ^ ((pos ^ k) << (3*i))
+                    if !parent.contains(next) {
+                        parent.insert(next, state)
+                        queue.push(next)
+                    }
+                }
+            }
+        }
+    }
+    []
+}
+
+test "a slide cannot jump an occupied square" {
+    assert route([[1,2,4], [2]], [0,0]).is_empty()
+    assert route([[1,2,4], [2,8]], [0,0]).len() == 3
+    assert route([[1,2,4], [1]], [0,0]).is_empty()
+}

@@ -1,0 +1,42 @@
+/// Read the same patterns used for the plates. Every answer is a witness,
+/// so the caller can replay it independently before exporting any meshes.
+namespace press
+
+@derive(std.Json)
+pub struct Patterns {
+    heart: Vec<Vec<u64>>
+    cube: Vec<Vec<u64>>
+    bars: Vec<Vec<u64>>
+    cord: str
+    tracks: Vec<Vec<u64>>
+    start: Vec<u64>
+}
+
+@derive(std.Json)
+pub struct Witness {
+    heart: Vec<u64>
+    cube: Vec<u64>
+    order: Vec<u64>
+    loom: Vec<u64>
+    snake: Vec<u64>
+    slides: Vec<u64>
+}
+
+pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    provide { std.sys.Host } {
+        let input: Patterns = std.json.decode(std.sys.Fs.read_text("build/patterns.json")?)?
+        let answer = Witness {
+            heart: pack(input.heart, false)
+            cube: pack(input.cube, true)
+            order: []
+            loom: weave(input.bars)
+            snake: fold(input.cord)
+            slides: route(input.tracks, input.start)
+        }
+        answer.order = stacking(answer.cube)
+        std.sys.Stdio.write_out(std.json.encode(answer))?
+        if answer.heart.is_empty() || answer.cube.is_empty() || answer.loom.is_empty()
+            || answer.snake.is_empty() || answer.slides.is_empty() { return 1 }
+        0
+    }
+}
