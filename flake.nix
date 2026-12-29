@@ -19,7 +19,10 @@
       tools = system:
         let pkgs = nixpkgs.legacyPackages.${system}; in
         [ pkgs.gitMinimal pkgs.curl ] ++
-          pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.clang pkgs.lld ];
+          # Blood needs the native linker and libc. Skip the extra profiling tools.
+          pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+            pkgs.llvmPackages.clangNoCompilerRtWithLibc pkgs.lld
+          ];
     in {
       toolPaths = forSystems (system: map (p: p.outPath) (tools system));
       devShells = forSystems (system:

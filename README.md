@@ -2,7 +2,7 @@
 
 # Puzzle Press
 
-**[Open the phone catalog](https://www.huugs.com/puzzle-press/) · [Get the whole set](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/puzzle-press-01.zip) · [How to print](docs/slicing.md)**
+**[Open the phone catalog](https://www.huugs.com/puzzle-press/) · [Get the whole set](https://github.com/polynomial/puzzle-press/releases/latest/download/puzzle-press-01.zip) · [How to print](docs/slicing.md)**
 
 Seven pieces make a heart. Empty the tray, stand a few pieces on edge, and those same seven pieces make a cube. That’s **Duet**, the first of four mechanical puzzles you can print on a Bambu Lab A1.
 
@@ -10,16 +10,16 @@ Each puzzle fits on its own plate. One spool, no AMS, no supports. Switchback al
 
 > **Solved in Blood · Sliced in Bambu Studio · Awaiting a physical print**
 >
-> Start with [Fit Key · A1 project](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/fit-key-a1.3mf). Two short bars check the clearance used by Loom in about 14 minutes and 6 g of PLA. [Check the joint](docs/play.md#fit-key).
+> Start with [Fit Key · A1 project](https://github.com/polynomial/puzzle-press/releases/latest/download/fit-key-a1.3mf). Two short bars check the clearance used by Loom in about 14 minutes and 6 g of PLA. [Check the joint](docs/play.md#fit-key).
 
 ## Choose your first puzzle
 
 | A1 project | Challenge | Studio estimate |
 | --- | --- | --- |
-| [**01 · Duet**](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/duet-a1.3mf) | Fill a heart, then build a cube | 1 h 29 · 50 g |
-| [**02 · Loom**](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/loom-a1.3mf) | Match nine joints across six bars | 1 h 07 · 34 g |
-| [**03 · Sidetrack**](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/sidetrack-a1.3mf) | Slide the striped block to freedom | 1 h 53 · 68 g |
-| [**04 · Switchback**](https://github.com/polynomial/puzzle-press/releases/download/v0.2.0/switchback-a1.3mf) | Fold 27 beads into a cube | 1 h 50 · 45 g |
+| [**01 · Duet**](https://github.com/polynomial/puzzle-press/releases/latest/download/duet-a1.3mf) | Fill a heart, then build a cube | 1 h 29 · 50 g |
+| [**02 · Loom**](https://github.com/polynomial/puzzle-press/releases/latest/download/loom-a1.3mf) | Match nine joints across six bars | 1 h 07 · 34 g |
+| [**03 · Sidetrack**](https://github.com/polynomial/puzzle-press/releases/latest/download/sidetrack-a1.3mf) | Slide the striped block to freedom | 1 h 53 · 68 g |
+| [**04 · Switchback**](https://github.com/polynomial/puzzle-press/releases/latest/download/switchback-a1.3mf) | Fold 27 beads into a cube | 1 h 50 · 45 g |
 
 [Play without spoilers](docs/play.md) · [Reveal solutions](docs/solutions.md) · [Browse individual STLs and plain 3MFs](prints/) · [Slice results](docs/slice-check.txt)
 
