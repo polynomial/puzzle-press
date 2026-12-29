@@ -5,7 +5,7 @@ import subprocess
 from itertools import permutations, product
 from pathlib import Path
 
-from models import CARS, CORD, HEART, START, TEETH, TILES, dots
+from models import CARS, CORD, HEART, HEIGHT, START, TEETH, TILES, dots
 
 FLAT = [(x, y, 0) for x, y in dots(HEART)]
 CUBE = [(x, y, z) for z, y, x in product(range(3), repeat=3)]
@@ -55,6 +55,7 @@ def patterns():
         "heart": [placements(t, FLAT) for t in TILES],
         "cube": [placements(t, CUBE) for t in TILES],
         "bars": TEETH,
+        "height": HEIGHT,
         "cord": CORD,
         "tracks": lanes(),
         "start": START,

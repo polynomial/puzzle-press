@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from art import CREAM, INK, MANGO, MINT, SWATCHES, save, text
-from models import CARS, TEETH
+from models import CARS, HEIGHT, PLAY, TEETH
 from replay import check_cord, check_duet, check_loom, check_route, letter
 
 
@@ -67,8 +67,8 @@ def main(w):
         out += rect(x, y, 154, 37, MANGO if i < 3 else MINT, 0)
         for j, level in enumerate(profile):
             u = x + 20 + j * 42
-            out += rect(u, y, 29, 37 - 2.2 * level, INK, 0)
-            out += text(u + 2, y + 56, 14, f"{level - 0.2:.1f}", CREAM, 0, 500)
+            out += rect(u, y, 29, round(37 - 2.2 * level * 17 / HEIGHT, 2), INK, 0)
+            out += text(u + 2, y + 56, 14, f"{level - PLAY / 2:.1f}", CREAM, 0, 500)
     out += text(21, 28, 14, "ROWS     L → R", MANGO, 1.5)
     out += text(243, 28, 14, "COLUMNS     T → B", MINT, 1.5)
     save("weave", 450, 305, out)

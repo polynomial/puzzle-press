@@ -26,6 +26,13 @@ def offset(node):
     return v[9:]
 
 
+def studio_project(path):
+    if path.suffix.lower() != ".3mf":
+        return False
+    with ZipFile(path) as f:
+        return "Metadata/project_settings.config" in f.namelist()
+
+
 def read_3mf(path):
     with ZipFile(path) as f:
         assert not any(n.endswith(".gcode") for n in f.namelist())

@@ -11,6 +11,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from verify import read_3mf, studio_project
+
 BUILD = Path(__file__).resolve().parents[1] / "build" / "slicing"
 APP = Path("/Applications/BambuStudio.app/Contents")
 MACHINE = "Bambu Lab A1 0.4 nozzle"
@@ -94,11 +96,9 @@ def slice_plate(path, studio, profiles, export=False):
     # A fresh working directory prevents stale output from passing a failed slice.
     with tempfile.TemporaryDirectory(dir=BUILD) as work:
         folder = Path(work)
-        native = source.parent.name == "a1"
+        native = studio_project(source)
         count = 0
         if source.suffix.lower() == ".3mf":
-            from verify import read_3mf
-
             count = len(list(read_3mf(source)))
         if not native:
             prepare(folder, profiles)

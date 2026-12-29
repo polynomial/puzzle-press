@@ -11,6 +11,9 @@ case "$(uname -s)-$(uname -m)" in
     ;;
   Linux-x86_64)
     platform=linux-x86_64
+    # Keep the Nix compiler wrapper's loader and libc together. Calling
+    # ld directly can mix the host dynamic loader and the Nix libc.
+    export BLOOD_CC="$(command -v clang)" BLOOD_DIRECT_LD=0
     digest=48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
     ;;
   *) echo 'Use Apple Silicon macOS or x86_64 Linux.' >&2; exit 1 ;;

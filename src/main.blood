@@ -7,6 +7,7 @@ pub struct Patterns {
     heart: Vec<Vec<u64>>
     cube: Vec<Vec<u64>>
     bars: Vec<Vec<u64>>
+    height: u64
     cord: str
     tracks: Vec<Vec<u64>>
     start: Vec<u64>
@@ -29,7 +30,7 @@ pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
             heart: pack(input.heart, false)
             cube: pack(input.cube, true)
             order: []
-            loom: weave(input.bars)
+            loom: weave(input.bars, input.height)
             snake: fold(input.cord)
             slides: route(input.tracks, input.start)
         }

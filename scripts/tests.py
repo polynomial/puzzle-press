@@ -7,7 +7,7 @@ from pathlib import Path
 from mesh import PRINTS, validate, write_plate
 from models import CORD, PLATES
 from replay import check_cord, check_duet, check_loom, check_route
-from verify import verify
+from verify import studio_project, verify
 
 
 class Collection(unittest.TestCase):
@@ -18,6 +18,17 @@ class Collection(unittest.TestCase):
         for name, model in PLATES.items():
             with self.subTest(name=name):
                 verify(PRINTS / "a1" / f"{name}-a1.3mf", model())
+
+    def test_embedded_profiles_follow_the_file(self):
+        import shutil
+        import tempfile
+
+        with tempfile.TemporaryDirectory(dir="build") as folder:
+            download = Path(folder) / "download.3mf"
+            shutil.copyfile(PRINTS / "a1/fit-key-a1.3mf", download)
+            self.assertTrue(studio_project(download))
+            shutil.copyfile(PRINTS / "fit-key.3mf", download)
+            self.assertFalse(studio_project(download))
 
     def test_broken_triangle_seam(self):
         key = PLATES["fit-key"]()[0]

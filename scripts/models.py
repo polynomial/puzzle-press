@@ -24,7 +24,7 @@ def bar(label, x, y, teeth):
 
 
 def gauge():
-    return [bar("Key", 93, 119, [7]), bar("Socket", 131, 119, [10])]
+    return [bar("Key", 93, 119, [7]), bar("Socket", 131, 119, [HEIGHT - 7])]
 
 
 def loom():

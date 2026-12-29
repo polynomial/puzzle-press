@@ -2,7 +2,7 @@
 
 from itertools import pairwise
 
-from models import CARS, CORD, START, TEETH, TILES, dots
+from models import CARS, CORD, HEIGHT, START, TEETH, TILES, dots
 from patterns import CUBE, FLAT, squares
 
 
@@ -60,7 +60,7 @@ def check_loom(codes):
     rows = [TEETH[c // 2][:: -1 if c % 2 else 1] for c in codes]
     for i in range(3):
         for j in range(3):
-            assert rows[i][j] + rows[j + 3][i] == 17
+            assert rows[i][j] + rows[j + 3][i] == HEIGHT
     return rows
 
 

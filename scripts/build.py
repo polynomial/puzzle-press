@@ -27,7 +27,7 @@ def main():
         for ext in ["stl", "3mf"]:
             verify(PRINTS / f"{slug}.{ext}", parts)
     Path("build/answers.json").write_text(json.dumps(w, indent=2) + "\n")
-    art.main()
+    art.main(w["loom"])
     cards.main(w)
 
 

@@ -4,7 +4,7 @@ from itertools import product
 from pathlib import Path
 
 from mesh import box
-from models import CARS, HEART, START, TEETH, dots
+from models import CARS, HEART, HEIGHT, LENGTH, PITCH, PLAY, START, TEETH, WIDTH, dots
 
 DEST = Path("docs/art")
 INK = "#10283B"
@@ -84,25 +84,30 @@ def heart():
     ]
 
 
-def loom():
+def loom(codes):
     pieces = []
     # Two beams are lifted out of the weave to show the cuts.
-    for i, (c, code) in enumerate(zip([MANGO, RED, MANGO, MINT, AZURE, MINT], [2, 9, 5, 7, 1, 10])):
+    for i, (c, code) in enumerate(zip([MANGO, RED, MANGO, MINT, AZURE, MINT], codes)):
         row = TEETH[code // 2][:: -1 if code % 2 else 1]
         z = 0 if i < 4 else 18 if i == 4 else 34
-        lane = (i % 3) * 19 + 9.5
+        lane = (i % 3 - 1) * PITCH + (LENGTH - WIDTH) / 2
 
         def beam(x, w, bottom, h, i=i, lane=lane, z=z):
             if i < 3:
-                return box(x, lane, z + bottom, w, 13, h)
-            return box(lane, x, z + 17 - bottom - h, 13, w, h)
+                return box(x, lane, z + bottom, w, WIDTH, h)
+            return box(lane, x, z + HEIGHT - bottom - h, WIDTH, w, h)
 
         end = 0
         for n, depth in enumerate(row):
-            at = 9.3 + n * 19
-            pieces.extend([(beam(end, at - end, 0, 17), c), (beam(at, 13.4, 0, depth - 0.2), c)])
-            end = at + 13.4
-        pieces.append((beam(end, 70 - end, 0, 17), c))
+            at = (LENGTH - WIDTH - PLAY) / 2 + (n - 1) * PITCH
+            pieces.extend(
+                [
+                    (beam(end, at - end, 0, HEIGHT), c),
+                    (beam(at, WIDTH + PLAY, 0, depth - PLAY / 2), c),
+                ]
+            )
+            end = at + WIDTH + PLAY
+        pieces.append((beam(end, LENGTH - end, 0, HEIGHT), c))
     return pieces
 
 
@@ -158,11 +163,11 @@ def save(name, w, h, body):
     )
 
 
-def main():
+def main(codes):
     DEST.mkdir(exist_ok=True)
     for slug, shape in [
         ("duet", heart()),
-        ("loom", loom()),
+        ("loom", loom(codes)),
         ("sidetrack", cars()),
         ("switchback", beads()),
         ("fit-key", key()),
@@ -176,7 +181,7 @@ def main():
         46, 290, 122, "PRESS", CREAM, -6, 900
     )
     paper += text(54, 363, 23, "Print four puzzles. Solve five challenges.", MANGO, 0, 600)
-    paper += draw(heart(), (530, 45, 267, 213)) + draw(loom(), (798, 55, 351, 309))
+    paper += draw(heart(), (530, 45, 267, 213)) + draw(loom(codes), (798, 55, 351, 309))
     paper += draw(beads(), (535, 260, 300, 139))
     save("cover", 1200, 424, paper)
     save(
@@ -185,7 +190,3 @@ def main():
         80,
         f'<rect width="80" height="80" rx="18" fill="{INK}"/>' + draw(heart(), (7, 7, 66, 66)),
     )
-
-
-if __name__ == "__main__":
-    main()
