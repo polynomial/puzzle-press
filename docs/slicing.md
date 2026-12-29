@@ -23,16 +23,13 @@ The checker confirms the effective preset values, nonzero layers and the object 
 
 ## Rebuild projects locally
 
-The default executable is inside `/Applications/BambuStudio.app`. To use a different installation, pass both `--studio` with its executable and `--profiles` with the matching `Contents/Resources/profiles/BBL` directory.
+Run these commands from the repository root. The first command rebuilds the solids and the player guide. Only the two `slice` commands require Bambu Studio. The helper uses `/Applications/BambuStudio.app` by default. For a different installation pass both `--studio` with its executable and `--profiles` with the matching `Contents/Resources/profiles/BBL` directory.
 
 ```sh
-# Regenerate plain files and illustrations after changing a design.
-nix develop -c bash -c 'mkdir -p build && blood build press.main --release -o build/press && python3 scripts/build.py'
-# Export native projects, reopen, compare geometry and slice with embedded settings.
-nix develop -c python3 scripts/slice-studio.py --export prints/*.3mf
-nix develop -c scripts/check
-# Slice every format without sending a job. Refresh the recorded log after a change.
-nix develop -c python3 scripts/slice-studio.py prints/*.3mf prints/*.stl prints/a1/*.3mf > docs/slice-check.txt
+nix develop -c blood run --release -- generate
+nix develop -c blood run --release -- slice --export prints/*.3mf
+nix develop -c blood run --release -- check
+nix develop -c blood run --release -- slice prints/*.3mf prints/*.stl prints/a1/*.3mf > docs/slice-check.txt
 ```
 
-Each file gets an isolated working directory under `build/slicing/`. Studio writes dates and object IDs into native projects, so those archives are compared by geometry and settings. The plain meshes rebuild byte for byte.
+For each plain 3MF, `--export` saves a Studio project, reopens it, compares the geometry and slices it with embedded settings before replacing that project in `prints/a1/`. Each slice has an isolated working directory under `build/slicing/` and sends no print job. Studio writes dates and object IDs into native projects, so the checker compares geometry and effective settings. The plain files rebuild deterministically.

@@ -1,7 +1,5 @@
 build/
-__pycache__/
 .DS_Store
 .blood/
 .direnv/
 result
-.ruff_cache/

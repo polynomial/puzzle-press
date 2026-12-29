@@ -1,0 +1,188 @@
+/// Independent checks of the returned placements and motions. Work in
+/// coordinates here, without consulting the solver's candidate masks.
+namespace press
+
+fn axis_of(p: Cell, i: u64) -> i64 {
+    if i == 0 { return p.x }
+    if i == 1 { return p.y }
+    p.z
+}
+
+/// Translate a shape to the origin and encode its planar outline.
+fn footprint(points: Vec<Cell>, a: u64, b: u64, sx: i64, sy: i64) -> u64 {
+    let x0 = 8i64
+    let y0 = 8i64
+    for p in points {
+        x0 = std.num.min(x0,sx*axis_of(p,a))
+        y0 = std.num.min(y0,sy*axis_of(p,b))
+    }
+    let mask: u64 = 0
+    for p in points {
+        let x = sx*axis_of(p,a)-x0
+        let y = sy*axis_of(p,b)-y0
+        if x >= 8 || y >= 8 { return 0 }
+        mask |= 1u64 << (8*y+x).to_u64()
+    }
+    mask
+}
+
+fn congruent(points: Vec<Cell>, tile: Vec<Cell>) -> bool {
+    if points.len() != tile.len() || points.is_empty() { return false }
+    let wanted = footprint(tile,0,1,1,1)
+    for normal in 0..3u64 {
+        let planar = true
+        for p in points {
+            if axis_of(p,normal) != axis_of(points[0],normal) { planar = false }
+        }
+        if !planar { continue }
+        for offset_a in [1u64,2] {
+            let a = (normal+offset_a)%3
+            let b = (normal+3-offset_a)%3
+            for x in [1i64,-1] {
+                for y in [1i64,-1] {
+                    if footprint(points,a,b,x,y) == wanted { return true }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn replay_board(masks: Vec<u64>, cube: bool, order: Vec<u64>) -> bool {
+    let board = target(cube)
+    let shapes = tiles()
+    if board.len() != 27 || masks.len() != shapes.len() || order.len() != masks.len() { return false }
+    let placed = Vec.filled<bool>(27,false)
+    let seen = Vec.filled<bool>(masks.len(),false)
+    for i in order {
+        if i >= masks.len() || seen[i] || masks[i] >> 27 != 0 { return false }
+        seen[i] = true
+        let cells: Vec<Cell> = []
+        for j in 0..board.len() {
+            if (masks[i] >> j) & 1 == 0 { continue }
+            if placed[j] { return false }
+            if cube {
+                // Clear vertical insertion path and support under every cell.
+                for layer in j/9+1..3u64 {
+                    if placed[j%9 + layer*9] { return false }
+                }
+                if j >= 9 && !placed[j-9] { return false }
+            }
+            placed[j] = true
+            cells.push(board[j])
+        }
+        if !congruent(cells,outline(shapes[i])) { return false }
+    }
+    !placed.contains(false)
+}
+
+fn replay_loom(codes: Vec<u64>) -> bool {
+    let profiles = teeth()
+    let used = Vec.filled<bool>(6,false)
+    if codes.len() != 6 || profiles.len() != 6 { return false }
+    let rows: Vec<Vec<u64>> = []
+    for c in codes {
+        let i = c/2
+        if i >= 6 || used[i] || profiles[i].len() != 3 { return false }
+        used[i] = true
+        rows.push([profiles[i][if c%2==0 { j } else { 2-j }] for j in 0..3u64])
+    }
+    for r in 0..3u64 {
+        for c in 0..3u64 {
+            if rows[r][c]+rows[3+c][r] != HEIGHT { return false }
+        }
+    }
+    true
+}
+
+fn delta(p: Cell, q: Cell) -> Cell { Cell { x: q.x-p.x, y: q.y-p.y, z: q.z-p.z } }
+fn knot_outside(end: Cell, adjacent: Cell) -> bool {
+    let beyond = delta(delta(end,adjacent),end)
+    !target(true).contains(beyond)
+}
+
+fn replay_snake(path: Vec<u64>) -> bool {
+    if path.len() != 27 || CORD.len() != 27 { return false }
+    let points: Vec<Cell> = []
+    let pattern = "K"
+    for i in 0..path.len() {
+        if path[i] >= 27 { return false }
+        let p = cube_cell(path[i])
+        if points.contains(p) { return false }
+        points.push(p)
+        if i > 0 {
+            let d = delta(points[i-1],p)
+            if d.x*d.x + d.y*d.y + d.z*d.z != 1 { return false }
+            if i >= 2 {
+                pattern.push(if d == delta(points[i-2],points[i-1]) { "S" } else { "L" })
+            }
+        }
+    }
+    pattern.push("K")
+    pattern == CORD && knot_outside(points[0],points[1]) && knot_outside(points[26],points[25])
+}
+
+fn free_lanes(fleet: Vec<Car>, positions: Vec<u64>) -> bool {
+    let used = Vec.filled<bool>(36,false)
+    for i in 0..fleet.len() {
+        let car = fleet[i]
+        if positions[i]+car.size > 6 || car.lane >= 6 { return false }
+        for k in positions[i]..positions[i]+car.size {
+            let j = if car.horizontal { 6*car.lane+k } else { 6*k+car.lane }
+            if used[j] { return false }
+            used[j] = true
+        }
+    }
+    true
+}
+
+pub fn replay_slides(states: Vec<u64>) -> Vec<str> {
+    let fleet = cars()
+    let pos = start_positions()
+    if states.len() < 2 || pos.len() != fleet.len() || !free_lanes(fleet,pos) { return [] }
+    let moves: Vec<str> = []
+    for n in 0..states.len() {
+        let block = fleet.len()
+        let dest: u64 = 0
+        if states[n] >> (3*fleet.len()) != 0 { return [] }
+        for i in 0..fleet.len() {
+            let k = (states[n] >> (3*i)) & 7
+            if pos[i] == k { continue }
+            if n == 0 || block != fleet.len() { return [] }
+            block = i
+            dest = k
+        }
+        if n == 0 { continue }
+        if block == fleet.len() { return [] }
+        let ahead = dest > pos[block]
+        let length = if ahead { dest - pos[block] } else { pos[block] - dest }
+        let arrow = if fleet[block].horizontal {
+            if ahead { "→" } else { "←" }
+        } else { if ahead { "↓" } else { "↑" } }
+        while pos[block] != dest {
+            if ahead { pos[block] += 1 } else { pos[block] -= 1 }
+            if !free_lanes(fleet,pos) { return [] }
+        }
+        moves.push("${letter(block)} $arrow $length")
+    }
+    if pos[0]+fleet[0].size != 6 { return [] }
+    moves
+}
+
+pub fn replay(w: Witness) -> Vec<str> {
+    if !replay_board(w.heart,false,[i for i in 0..w.heart.len()]) { return [] }
+    if !replay_board(w.cube,true,w.order) || !replay_loom(w.loom) || !replay_snake(w.snake) { return [] }
+    replay_slides(w.slides)
+}
+
+test "the real collection solves and replays, including each crossed square" {
+    let w = solve(patterns())
+    assert !replay(w).is_empty()
+    assert replay_slides([w.slides[0],w.slides[w.slides.len()-1]]).is_empty()
+    let backwards = [w.order[w.order.len()-1-i] for i in 0..w.order.len()]
+    assert !replay_board(w.cube,true,backwards)
+    w.loom[0] ^= 1
+    assert !replay_loom(w.loom)
+    w.snake[26] = w.snake[0]
+    assert !replay_snake(w.snake)
+}

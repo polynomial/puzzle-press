@@ -1,0 +1,142 @@
+namespace press
+
+// All dimensions and plate locations below are hundredths of a millimeter.
+// Bars print on edge. The second bar turns over to seat on the first.
+priv fn bar(label: str, x: i64, y: i64, profile: Vec<u64>) -> Part {
+    let width: i64 = 1300
+    let pitch: i64 = 1900
+    let play: i64 = 40
+    let length: i64 = if profile.len() == 3 { 7000 } else { 3200 }
+    let height = HEIGHT.to_i64() * 100
+    let slots: Vec<Brick> = []
+    for i in 0..profile.len() {
+        let left = (length - width - play) / 2 + (i.to_i64() - (profile.len() / 2).to_i64()) * pitch
+        let floor = profile[i].to_i64() * 100 - play / 2
+        slots.push(brick(left, floor, 0, width + play, height - floor, width))
+    }
+    part(label, x, y, [brick(0, 0, 0, length, height, width)], slots)
+}
+
+priv fn loom_plate() -> Vec<Part> {
+    let profiles = teeth()
+    let pieces: Vec<Part> = []
+    for i in 0..profiles.len() {
+        let x = 5400 + (i % 2).to_i64() * 7800
+        let y = 9500 + (i / 2).to_i64() * 2400
+        pieces.push(bar(letter(i), x, y, profiles[i]))
+    }
+    pieces
+}
+
+priv const TILE_PITCH: i64 = 1400
+
+priv fn occupied(rows: Vec<str>, x: u64, y: u64) -> bool {
+    y < rows.len() && x < rows[y].len() && rows[y].byte(x) == '#'
+}
+
+priv fn heart_tray() -> Part {
+    let rows = heart_rows()
+    let frame: Vec<Brick> = []
+    let well: Vec<Brick> = []
+    for row in 0..rows.len() {
+        let y = (rows.len() - 1 - row).to_i64() * TILE_PITCH
+        for col in 0..rows[row].len() {
+            if !occupied(rows, col, row) { continue }
+            let x = col.to_i64() * TILE_PITCH
+            frame.push(brick(x - 240, y - 240, 0, TILE_PITCH + 480, TILE_PITCH + 480, 600))
+            well.push(brick(x - 10, y - 10, 200, TILE_PITCH + 20, TILE_PITCH + 20, 400))
+        }
+    }
+    part("Heart tray", 4200, 12000, frame, well)
+}
+
+priv fn tile_shape(rows: Vec<str>) -> Vec<Brick> {
+    let pitch = TILE_PITCH
+    let edge: i64 = 20
+    let size = pitch - 2 * edge
+    let shape: Vec<Brick> = []
+    for row in 0..rows.len() {
+        let y = (rows.len() - 1 - row).to_i64() * pitch
+        for col in 0..rows[row].len() {
+            if !occupied(rows, col, row) { continue }
+            let x = col.to_i64() * pitch
+            // Inset the outline only. Fill the joins and the center of each 2x2.
+            shape.push(brick(x + edge, y + edge, 0, size, size, pitch))
+            let right = occupied(rows, col + 1, row)
+            if right {
+                shape.push(brick(x + pitch - edge, y + edge, 0, 2 * edge, size, pitch))
+            }
+            if occupied(rows, col, row + 1) {
+                shape.push(brick(x + edge, y - edge, 0, size, 2 * edge, pitch))
+                if right && occupied(rows, col + 1, row + 1) {
+                    shape.push(brick(x + pitch - edge, y - edge, 0, 2 * edge, 2 * edge, pitch))
+                }
+            }
+        }
+    }
+    shape
+}
+
+priv fn duet_plate() -> Vec<Part> {
+    let layout: Vec<Vec<i64>> = [
+        [4000,5700], [7400,5700], [12200,5700], [17000,5700],
+        [15100,10400], [18700,10400], [15100,14100]
+    ]
+    let patterns = tiles()
+    let pieces: Vec<Part> = [heart_tray()]
+    for i in 0..patterns.len() {
+        pieces.push(part(letter(i), layout[i][0], layout[i][1], tile_shape(patterns[i]), []))
+    }
+    pieces
+}
+
+priv fn switchback_plate() -> Vec<Part> {
+    let beads: Vec<Part> = []
+    for i in 0..CORD.len() {
+        let kind = CORD[i..i + 1]
+        // An elbow meets a side port. End beads have a recess for the knot.
+        let depth: i64 = if kind == "L" { 840 } else { 1400 }
+        let cuts: Vec<Brick> = [brick(560, 560, 0, 280, 280, depth)]
+        if kind == "L" { cuts.push(brick(700, 560, 560, 700, 280, 280)) }
+        if kind == "K" { cuts.push(brick(350, 350, 900, 700, 700, 500)) }
+        let label = if i < 9 { "0${i + 1} $kind" } else { "${i + 1} $kind" }
+        let x = 4100 + 2000 * (i % 9).to_i64()
+        let y = 14100 - 2000 * (i / 9).to_i64()
+        beads.push(part(label, x, y, [brick(0, 0, 0, 1400, 1400, 1400)], cuts))
+    }
+    beads
+}
+
+priv fn sidetrack_plate() -> Vec<Part> {
+    // Leave one lane open at the right wall for the marked block.
+    let tray: Vec<Brick> = [
+        brick(0, 0, 0, 11300, 11300, 240),
+        brick(0, 0, 240, 300, 11300, 560),
+        brick(300, 0, 240, 11000, 300, 560),
+        brick(300, 11000, 240, 11000, 300, 560),
+        brick(11000, 300, 240, 300, 5350, 560),
+        brick(11000, 7450, 240, 300, 3550, 560)
+    ]
+    let pieces: Vec<Part> = [part("Exit tray", 2800, 11300, tray, [])]
+    let tokens = cars()
+    for i in 0..tokens.len() {
+        let w = 1780 * tokens[i].size.to_i64() - 50
+        let mark: Vec<Brick> = []
+        if i == 0 { mark.push(brick(w - 900, 300, 760, 400, 1130, 140)) }
+        let x = 2800 + 5900 * (i % 3).to_i64()
+        let y = 2200 + 2200 * (i / 3).to_i64()
+        pieces.push(part(letter(i), x, y, [brick(0, 0, 0, w, 1730, 900)], mark))
+    }
+    pieces
+}
+
+pub fn plate(slug: str) -> Vec<Part> {
+    match slug {
+        "loom" => loom_plate(),
+        "duet" => duet_plate(),
+        "switchback" => switchback_plate(),
+        "sidetrack" => sidetrack_plate(),
+        "fit-key" => [bar("Key", 9300, 11900, [7]), bar("Socket", 13100, 11900, [HEIGHT - 7])],
+        _ => [],
+    }
+}

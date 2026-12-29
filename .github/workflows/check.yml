@@ -19,7 +19,8 @@ jobs:
         with:
           extra_nix_config: |
             substituters = https://cache.nixos.org
-      - run: nix develop -c scripts/validate-nix-cache
-      - run: nix develop -c scripts/check
+      - run: nix develop -c blood pkg fetch --frozen
+      - run: nix develop -c blood run --release -- cache
+      - run: nix develop -c blood run --release -- check
       - name: Confirm published files match their sources
         run: git diff --exit-code -- prints docs

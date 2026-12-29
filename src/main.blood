@@ -23,21 +23,31 @@ pub struct Witness {
     slides: Vec<u64>
 }
 
-pub fn main() -> u8 fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+pub fn main() -> u8 fails { std.sys.IoError, zip.Error, std.json.Bad, std.Malformed } {
     provide { std.sys.Host } {
-        let input: Patterns = std.json.decode(std.sys.Fs.read_text("build/patterns.json")?)?
-        let answer = Witness {
-            heart: pack(input.heart, false)
-            cube: pack(input.cube, true)
-            order: []
-            loom: weave(input.bars, input.height)
-            snake: fold(input.cord)
-            slides: route(input.tracks, input.start)
+        let args = std.os.args()
+        let command = if args.is_empty() { "check" } else { args[0].clone() }
+        if command == "slice" { return studio(args.slice(1,args.len()))? }
+        if command == "cache" { return if check_tool_cache()? { 0 } else { 1 } }
+        if (command != "check" && command != "generate") || args.len() > 1 {
+            std.sys.Stdio.write_out("Usage: press [check | generate | cache | slice --help]\n")?
+            return if command == "--help" || command == "-h" { 0 } else { 2 }
         }
-        answer.order = stacking(answer.cube)
-        std.sys.Stdio.write_out(std.json.encode(answer))?
-        if answer.heart.is_empty() || answer.cube.is_empty() || answer.loom.is_empty()
-            || answer.snake.is_empty() || answer.slides.is_empty() { return 1 }
+        if command == "check" && !compiler_checks()? { return 1 }
+        let input = patterns()
+        let w = solve(input)
+        let moves = replay(w)
+        if moves.is_empty() {
+            std.sys.Stdio.eprintln("The collection could not be solved and replayed. No files were written.")
+            return 1
+        }
+        std.sys.Fs.make_dir_all("build")?
+        std.sys.write_text("build/patterns.json",std.json.encode(input))?
+        std.sys.write_text("build/answers.json",std.json.encode(w))?
+        if !export_plates(command=="check")? { return 1 }
+        guides(w,moves)?
+        catalog(w,moves)?
+        std.sys.Stdio.write_out("Verified all solutions. Sidetrack takes ${moves.len()} slides.\n")?
         0
     }
 }

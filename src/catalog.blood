@@ -1,0 +1,45 @@
+/// Build the complete guide at publish time. Browser-native radio groups
+/// provide touch controls and keyboard navigation, even from a local file.
+namespace press
+
+fn slide_control(index: u64, enabled: bool, caption: str, arrow: str) -> str {
+    if !enabled { return "<span aria-hidden='true'>$arrow</span>" }
+    "<label for='step-$index' aria-label='$caption'>$arrow</label>"
+}
+
+fn slide_controls(moves: Vec<str>) -> str {
+    let html = "<div class='sequence' role='group' aria-label='Sidetrack solution'>\n"
+    for i in 0..=moves.len() {
+        let selected = if i == 0 { " checked" } else { "" }
+        let label = if i == 0 { "Start" } else { "$i/${moves.len()} · ${moves[i-1]}" }
+        let prev = if i == 0 { 0 } else { i-1 }
+        html.push("<input type='radio' name='slide' id='step-$i' aria-label='$label'$selected>")
+        html.push("<div class='step'><img src='art/slide-$i.svg' alt='Board at $label'><div class='controls'>")
+        html.push(slide_control(prev,i>0,"Previous move","←"))
+        html.push("<b>$label</b>")
+        html.push(slide_control(i+1,i<moves.len(),"Next move","→"))
+        html.push("</div></div>\n")
+    }
+    html.push("</div>")
+    html
+}
+
+pub fn catalog(w: Witness, moves: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let template = std.sys.Fs.read_text("templates/catalog.html")?
+    let order = std.text.join([letter(i) for i in w.order]," → ")
+    let cord = std.text.join([CORD[i*9..i*9+9].clone() for i in 0..3u64],"\n")
+    let page = template.replace("{{order}}",order).replace("{{cord}}",cord).replace("{{slides}}",slide_controls(moves))
+    std.sys.write_text("docs/index.html",page)?
+}
+
+test "the guide starts on the unsolved layout and exposes every legal step" {
+    let moves = replay_slides(route(tracks_for(cars()),start_positions()))
+    let viewer = slide_controls(moves)
+    assert !moves.is_empty() && viewer.contains("aria-label='Start' checked")
+    for i in 0..=moves.len() {
+        assert viewer.contains("id='step-$i'")
+        assert viewer.contains("src='art/slide-$i.svg'")
+        assert viewer.contains("for='step-$i'")
+    }
+    assert !viewer.contains("for='step-${moves.len()+1}'")
+}

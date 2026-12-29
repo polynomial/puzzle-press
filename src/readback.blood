@@ -1,0 +1,240 @@
+/// Read the subset of 3MF that the collection and Bambu Studio write.
+/// Studio stores meshes in their own ZIP entries, relative to object centers.
+/// Look up each build item, undo the translations, then compare in microns.
+namespace press
+
+@derive(Copy)
+pub struct ProjectInfo { native: bool, count: u64 }
+
+@derive(Copy)
+struct InvalidModel {}
+
+@derive(Copy)
+struct Position { x: f64 = 0.0, y: f64 = 0.0, z: f64 = 0.0 }
+
+fn plus_position(p: Position, q: Position) -> Position {
+    Position { x: p.x+q.x, y: p.y+q.y, z: p.z+q.z }
+}
+
+@derive(Copy, Eq, Hash)
+struct Microns { x: i32, y: i32, z: i32 }
+
+@derive(Copy, Eq, Hash)
+struct Facet { a: Microns, b: Microns, c: Microns }
+
+fn precedes(p: Microns, q: Microns) -> bool {
+    if p.x != q.x { return p.x < q.x }
+    if p.y != q.y { return p.y < q.y }
+    p.z < q.z
+}
+
+/// Cycling a triangle's starting point keeps its winding. Swapping vertices does not.
+fn facet(a: Microns, b: Microns, c: Microns) -> Facet {
+    if precedes(b,a) && precedes(b,c) { return Facet { a: b, b: c, c: a } }
+    if precedes(c,a) && precedes(c,b) { return Facet { a: c, b: a, c: b } }
+    Facet { a, b, c }
+}
+
+fn scaled(p: Position) -> Microns {
+    Microns {
+        x: std.f64.round(p.x*1000.0).to_i32()
+        y: std.f64.round(p.y*1000.0).to_i32()
+        z: std.f64.round(p.z*1000.0).to_i32()
+    }
+}
+
+struct MeshObject {
+    id: u64
+    vertices: Vec<Position> = []
+    indices: Vec<[u64; 3]> = []
+    linked: str = ""
+    child: u64 = 0
+    shift: Position = Position {}
+}
+
+@derive(Copy)
+struct BuildItem { id: u64, shift: Position }
+struct Scene { objects: Vec<MeshObject> = [], items: Vec<BuildItem> = [] }
+struct Project { native: bool, meshes: Vec<Vec<Facet>> }
+
+fn attr(t: xml.Token, buf: [u8], name: str) -> str {
+    let .Some(a) = t.attr(buf,name) else { return "" }
+    a.value(buf)
+}
+
+fn index_attr(t: xml.Token, buf: [u8], name: str) -> u64 fails { InvalidModel } {
+    std.num.parse_u64(attr(t,buf,name)) ?? fail InvalidModel {}
+}
+
+fn finite_coord(s: str) -> f64 fails { InvalidModel } {
+    let v = std.num.parse_f64(s) ?? fail InvalidModel {}
+    if !std.f64.is_finite(v) || v < -100000.0 || v > 100000.0 { fail InvalidModel {} }
+    v
+}
+
+fn translation(s: str) -> Position fails { InvalidModel } {
+    if s == "" { return Position {} }
+    let fields = s.split(" ")
+    if fields.len() != 12 { fail InvalidModel {} }
+    for i in 0..9u64 {
+        let expected = if i%4 == 0 { 1.0 } else { 0.0 }
+        if finite_coord(fields[i])? != expected { fail InvalidModel {} }
+    }
+    Position { x: finite_coord(fields[9])?, y: finite_coord(fields[10])?, z: finite_coord(fields[11])? }
+}
+
+fn parse_scene(bytes: [u8]) -> Scene fails { InvalidModel, xml.Error } {
+    let s = xml.Scanner.new()
+    s.try_push(bytes)?
+    s.finish()
+    let scene = Scene {}
+    let metric = false
+    let inside = false
+    loop {
+        let .Token { token } = s.next()? else { break }
+        let src = s.buffer()
+        if token.kind is .EndTag && token.named(src,"object") { inside = false }
+        if !(token.kind is .StartTag) && !(token.kind is .EmptyTag) { continue }
+        if token.named(src,"model") {
+            if metric || attr(token,src,"unit") != "millimeter" { fail InvalidModel {} }
+            metric = true
+        } else if token.named(src,"item") {
+            let printable = attr(token,src,"printable")
+            if printable != "" && printable != "1" && printable != "true" { fail InvalidModel {} }
+            scene.items.push(BuildItem {
+                id: index_attr(token,src,"objectid")?
+                shift: translation(attr(token,src,"transform"))?
+            })
+        } else if token.named(src,"object") {
+            let id = index_attr(token,src,"id")?
+            if inside { fail InvalidModel {} }
+            for obj in scene.objects { if obj.id == id { fail InvalidModel {} } }
+            scene.objects.push(MeshObject { id })
+            inside = true
+        } else if inside {
+            let i = scene.objects.len()-1
+            if token.named(src,"vertex") {
+                scene.objects[i].vertices.push(Position {
+                    x: finite_coord(attr(token,src,"x"))?
+                    y: finite_coord(attr(token,src,"y"))?
+                    z: finite_coord(attr(token,src,"z"))?
+                })
+            } else if token.named(src,"triangle") {
+                scene.objects[i].indices.push([
+                    index_attr(token,src,"v1")?, index_attr(token,src,"v2")?, index_attr(token,src,"v3")?
+                ])
+            } else if token.named(src,"component") {
+                let path = attr(token,src,"path")
+                if scene.objects[i].linked != "" || !path.starts_with("/3D/") { fail InvalidModel {} }
+                scene.objects[i].linked = path[1..path.len()].clone()
+                scene.objects[i].child = index_attr(token,src,"objectid")?
+                scene.objects[i].shift = translation(attr(token,src,"transform"))?
+            }
+        }
+    }
+    if !metric || inside || scene.objects.is_empty() { fail InvalidModel {} }
+    scene
+}
+
+fn measure_object(obj: MeshObject, shift: Position) -> Vec<Facet> fails { InvalidModel } {
+    if obj.linked != "" || obj.indices.is_empty() { fail InvalidModel {} }
+    let vertices = [scaled(plus_position(p,shift)) for p in obj.vertices]
+    let faces: Vec<Facet> = []
+    for tri in obj.indices {
+        for v in tri { if v >= vertices.len() { fail InvalidModel {} } }
+        faces.push(facet(vertices[tri[0]],vertices[tri[1]],vertices[tri[2]]))
+    }
+    faces
+}
+
+fn project_from(data: [u8]) -> Project fails { InvalidModel, zip.Error, xml.Error } {
+    let archive = zip.Archive.from_bytes(data)?
+    let opts = zip.Options.default()
+    let project = Project { native: archive.find("Metadata/project_settings.config").is_some(), meshes: [] }
+    for e in archive.entries() {
+        if e.path.ends_with(".gcode") { fail InvalidModel {} }
+        if !e.path.ends_with(".png") {
+            let bytes = archive.bytes(e.path,opts)?
+            let text = bytes.to_str() ?? fail InvalidModel {}
+            if text.contains("/Users/") || text.contains("/home/") { fail InvalidModel {} }
+        }
+    }
+    let root = parse_scene(archive.bytes("3D/3dmodel.model",opts)?)?
+    if root.items.len() != root.objects.len() { fail InvalidModel {} }
+    for item in root.items {
+        let found = false
+        for obj in root.objects {
+            if obj.id != item.id { continue }
+            found = true
+            if obj.linked == "" {
+                project.meshes.push(measure_object(obj,item.shift)?)
+            } else {
+                if !obj.indices.is_empty() { fail InvalidModel {} }
+                let child = parse_scene(archive.bytes(obj.linked,opts)?)?
+                if child.objects.len() != 1 || child.objects[0].id != obj.child { fail InvalidModel {} }
+                project.meshes.push(measure_object(child.objects[0],plus_position(item.shift,obj.shift))?)
+            }
+        }
+        if !found { fail InvalidModel {} }
+    }
+    project
+}
+
+fn read_project(path: str) -> Option<Project> needs { std.sys.Fs } {
+    let raw = std.sys.Fs.read(path) ?? { return .None }
+    .Some(project_from(raw) ?? { return .None })
+}
+
+pub fn project_info(path: str) -> Option<ProjectInfo> needs { std.sys.Fs } {
+    let .Some(project) = read_project(path) else { return .None }
+    .Some(ProjectInfo { native: project.native, count: project.meshes.len() })
+}
+
+fn same_faces(left: Vec<Facet>, right: Vec<Facet>) -> bool {
+    if left.len() != right.len() || left.is_empty() { return false }
+    let counts = Map.new<Facet,u64>()
+    for f in left {
+        let n = counts.get(f) ?? 0
+        counts.insert(f,n+1)
+    }
+    for f in right {
+        let n = counts.get(f) ?? 0
+        if n == 0 { return false }
+        counts.insert(f,n-1)
+    }
+    true
+}
+
+pub fn same_geometry(path_a: str, path_b: str) -> bool needs { std.sys.Fs } {
+    let .Some(a) = read_project(path_a) else { return false }
+    let .Some(b) = read_project(path_b) else { return false }
+    if a.meshes.len() != b.meshes.len() { return false }
+    for i in 0..a.meshes.len() {
+        if !same_faces(a.meshes[i],b.meshes[i]) { return false }
+    }
+    true
+}
+
+test "facet identity tolerates cyclic order but preserves winding and multiplicity" {
+    let a = Microns { x: 0, y: 0, z: 0 }
+    let b = Microns { x: 1, y: 0, z: 0 }
+    let c = Microns { x: 1, y: 1, z: 0 }
+    assert same_faces([facet(a,b,c)],[facet(b,c,a)])
+    assert !same_faces([facet(a,b,c)],[facet(a,c,b)])
+    assert !same_faces([facet(a,b,c),facet(b,c,a)],[facet(a,b,c)])
+}
+
+test "native projects keep their presets and the exact plain 3MF plate geometry" {
+    provide { std.sys.Host } {
+        for slug in slugs() {
+            let plain = "prints/$slug.3mf"
+            let native = "prints/a1/$slug-a1.3mf"
+            let a = project_info(plain)
+            let b = project_info(native)
+            assert a.is_some() && b.is_some()
+            if a is .Some(info) { assert !info.native }
+            if b is .Some(info) { assert info.native }
+            assert same_geometry(plain,native)
+        }
+    }
+}

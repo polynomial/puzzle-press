@@ -6,9 +6,9 @@ prints/sidetrack.3mf OK  45 layers, total estimated time: 1h 52m 33s, total fila
 prints/switchback.3mf OK  70 layers, total estimated time: 1h 50m 15s, total filament weight [g] : 44.85
 prints/duet.stl OK  70 layers, total estimated time: 1h 27m 26s, total filament weight [g] : 49.35
 prints/fit-key.stl OK  65 layers, total estimated time: 14m 3s, total filament weight [g] : 5.72
-prints/loom.stl OK  65 layers, total estimated time: 1h 9m 18s, total filament weight [g] : 34.40
+prints/loom.stl OK  65 layers, total estimated time: 1h 9m 21s, total filament weight [g] : 34.40
 prints/sidetrack.stl OK  45 layers, total estimated time: 1h 53m 29s, total filament weight [g] : 68.63
-prints/switchback.stl OK  70 layers, total estimated time: 1h 47m 36s, total filament weight [g] : 43.14
+prints/switchback.stl OK  70 layers, total estimated time: 1h 47m 32s, total filament weight [g] : 43.14
 prints/a1/duet-a1.3mf OK  70 layers, total estimated time: 1h 28m 49s, total filament weight [g] : 49.73
 prints/a1/fit-key-a1.3mf OK  65 layers, total estimated time: 14m 14s, total filament weight [g] : 5.87
 prints/a1/loom-a1.3mf OK  65 layers, total estimated time: 1h 6m 56s, total filament weight [g] : 33.75

@@ -1,0 +1,41 @@
+/// Nix is responsible for the toolchain. Blood drives the project checks.
+namespace press
+
+pub fn check_tool_cache() -> bool needs { std.sys.Process, std.sys.Stdio }
+    fails { std.sys.IoError, std.json.Bad } {
+    let eval = std.sys.command("nix")
+    eval.args = ["eval","--json",".#toolPaths"]
+    eval.stderr = .Inherit
+    let result = std.sys.Process.run(eval) ?? { return false }
+    let hosts: Map<str,Vec<str>> = std.json.decode(result.stdout)?
+    for system in ["aarch64-darwin","x86_64-linux"] {
+        let paths = hosts.get(system) ?? { return false }
+        if paths.is_empty() { return false }
+        for path in paths {
+            let base = std.path.file_name(path) ?? { return false }
+            let hash = base.split("-")[0]
+            let cmd = std.sys.command("curl")
+            cmd.args = ["-fsS","--max-time","15","https://cache.nixos.org/$hash.narinfo"]
+            cmd.stderr = .Inherit
+            let entry = std.sys.Process.run_status(cmd)?
+            if entry.status != (std.sys.Exit.Code { code: 0 }) || !entry.stdout.lines().contains("StorePath: $path") {
+                std.sys.Stdio.eprintln("Missing binary cache entry for $system $base")
+                return false
+            }
+            std.sys.Stdio.write_out("$system $base cached\n")?
+        }
+    }
+    true
+}
+
+pub fn compiler_checks() -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    for task in ["check","lint","test"] {
+        let cmd = std.sys.command("blood")
+        cmd.args = [task.clone()]
+        cmd.stdout = .Inherit
+        cmd.stderr = .Inherit
+        let result = std.sys.Process.run_status(cmd)?
+        if result.status != (std.sys.Exit.Code { code: 0 }) { return false }
+    }
+    true
+}

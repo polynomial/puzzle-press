@@ -1,0 +1,325 @@
+/// Orthographic illustrations for the catalog, cover and icon.
+namespace press
+
+priv const ART_INK: str = "#10283B"
+priv const ART_CREAM: str = "#FFF4DD"
+priv const ART_MANGO: str = "#FFBF43"
+priv const ART_MINT: str = "#55D6B3"
+priv const ART_RED: str = "#FF654D"
+priv const ART_AZURE: str = "#7FB7FF"
+priv const ART_PLAY: f64 = 0.4
+
+priv fn art_swatches() -> Vec<str> {
+    [ART_RED, ART_MANGO, ART_MINT, ART_AZURE, "#BA9BFF", "#FF9074",
+     "#83E5CC", "#71A3E6", "#FFC761", "#81D7EB", "#DFADFF"]
+}
+
+priv struct ArtBox { lo: [i64; 3], hi: [i64; 3], color: str }
+
+// Snap to thousandths so adjacent boxes agree on their shared plane.
+priv fn art_snap(v: f64) -> i64 {
+    (v * 1000.0 + if v < 0.0 { -0.5 } else { 0.5 }).to_i64()
+}
+
+priv fn art_box(x: f64, y: f64, z: f64, w: f64, d: f64, h: f64, color: str) -> ArtBox {
+    ArtBox {
+        lo: [art_snap(x), art_snap(y), art_snap(z)]
+        hi: [art_snap(x+w), art_snap(y+d), art_snap(z+h)]
+        color: color.clone()
+    }
+}
+
+priv fn art_axis(boxes: Vec<ArtBox>, k: u64) -> Vec<i64> {
+    let axis: Vec<i64> = []
+    for b in boxes {
+        axis.push(b.lo[k])
+        axis.push(b.hi[k])
+    }
+    axis.sort()
+    axis.dedup()
+    axis
+}
+
+@derive(Copy, Eq, Hash)
+priv struct ArtCell { x: i64, y: i64, z: i64 }
+
+priv fn art_depth(p: ArtCell) -> i64 { p.x - p.y + p.z }
+
+priv fn art_cells(boxes: Vec<ArtBox>, axes: Vec<Vec<i64>>) -> Map<ArtCell, str> {
+    let cells = Map.new<ArtCell, str>()
+    for b in boxes {
+        let lo = [(axes[k].index_of(b.lo[k]) ?? 0).to_i64() for k in 0..3u64]
+        let hi = [(axes[k].index_of(b.hi[k]) ?? 0).to_i64() for k in 0..3u64]
+        for x in lo[0]..hi[0] {
+            for y in lo[1]..hi[1] {
+                for z in lo[2]..hi[2] {
+                    if b.color.is_empty() {
+                        let _ = cells.shift_remove(ArtCell { x: x, y: y, z: z })
+                    } else {
+                        cells.insert(ArtCell { x: x, y: y, z: z }, b.color.clone())
+                    }
+                }
+            }
+        }
+    }
+    cells
+}
+
+priv fn art_shade(color: str, k: u64) -> str {
+    let strength: u64 = if k == 0 { 56 } else if k == 1 { 77 } else { 100 }
+    let rgb = std.text.from_hex(color[1..]) ?? []
+    let result = "#"
+    for channel in rgb {
+        std.text.push_hex_u64(mut result, (channel.to_u64() * strength + 50) / 100, 2)
+    }
+    result
+}
+
+@derive(Copy)
+priv struct ArtPoint { x: f64, y: f64 }
+
+priv struct ArtFace { corners: [ArtPoint; 4], color: str }
+
+priv fn art_project(x: f64, y: f64, z: f64) -> ArtPoint {
+    ArtPoint { x: x + 0.62*y, y: 0.38*x - 0.63*y - z }
+}
+
+// Split at every box boundary before culling buried faces. Paint from back
+// to front, preserving construction order for cells at the same depth.
+priv fn art_faces(boxes: Vec<ArtBox>) -> Vec<ArtFace> {
+    let axes = [art_axis(boxes,k) for k in 0..3u64]
+    let cells = art_cells(boxes, axes)
+    let order = [p for p in cells.keys_view()]
+    order.sort_by { a, b => art_depth(a).cmp(art_depth(b)) }
+    let faces: Vec<ArtFace> = []
+    for p in order {
+        let color = cells.get(p) ?? ""
+        let x = p.x.to_u64()
+        let y = p.y.to_u64()
+        let z = p.z.to_u64()
+        let x0 = axes[0][x].to_f64()/1000.0
+        let y0 = axes[1][y].to_f64()/1000.0
+        let z0 = axes[2][z].to_f64()/1000.0
+        let x1 = axes[0][x+1].to_f64()/1000.0
+        let y1 = axes[1][y+1].to_f64()/1000.0
+        let z1 = axes[2][z+1].to_f64()/1000.0
+        if !cells.contains(ArtCell { x: p.x+1, y: p.y, z: p.z }) {
+            faces.push(ArtFace {
+                corners: [art_project(x1,y0,z0), art_project(x1,y1,z0),
+                          art_project(x1,y1,z1), art_project(x1,y0,z1)]
+                color: art_shade(color,0)
+            })
+        }
+        if !cells.contains(ArtCell { x: p.x, y: p.y-1, z: p.z }) {
+            faces.push(ArtFace {
+                corners: [art_project(x0,y0,z0), art_project(x0,y0,z1),
+                          art_project(x1,y0,z1), art_project(x1,y0,z0)]
+                color: art_shade(color,1)
+            })
+        }
+        if !cells.contains(ArtCell { x: p.x, y: p.y, z: p.z+1 }) {
+            faces.push(ArtFace {
+                corners: [art_project(x0,y0,z1), art_project(x1,y0,z1),
+                          art_project(x1,y1,z1), art_project(x0,y1,z1)]
+                color: art_shade(color,2)
+            })
+        }
+    }
+    faces
+}
+
+priv fn art_draw(faces: Vec<ArtFace>, x: f64, y: f64, w: f64, h: f64) -> str {
+    if faces.is_empty() { return "" }
+    let lo = faces[0].corners[0]
+    let hi = lo
+    for face in faces {
+        for p in face.corners {
+            lo.x = std.num.min(lo.x, p.x)
+            lo.y = std.num.min(lo.y, p.y)
+            hi.x = std.num.max(hi.x, p.x)
+            hi.y = std.num.max(hi.y, p.y)
+        }
+    }
+    let scale = std.num.min(w/(hi.x-lo.x), h/(hi.y-lo.y))
+    let dx = x + w/2.0 - scale*(lo.x+hi.x)/2.0
+    let dy = y + h/2.0 - scale*(lo.y+hi.y)/2.0
+    let svg = ""
+    for face in faces {
+        let points: Vec<str> = []
+        for p in face.corners {
+            let px = std.text.fmt_f64_fixed_ties_even(p.x*scale+dx, 2)
+            let py = std.text.fmt_f64_fixed_ties_even(p.y*scale+dy, 2)
+            points.push("$px,$py")
+        }
+        // A small overdraw hides antialiasing seams along shared edges.
+        let xy = std.text.join(points, " ")
+        let c = face.color
+        svg.push("<polygon points=\"$xy\" fill=\"$c\" stroke=\"$c\" stroke-width=\".68\" stroke-linejoin=\"round\"/>")
+    }
+    svg
+}
+
+@derive(Copy)
+priv struct ArtFootprint { x: u64, y: u64, w: u64, h: u64 }
+
+priv fn art_car(c: Car, pos: u64) -> ArtFootprint {
+    if c.horizontal { return ArtFootprint { x: pos, y: c.lane, w: c.size, h: 1 } }
+    ArtFootprint { x: c.lane, y: pos, w: 1, h: c.size }
+}
+
+priv fn art_heart_cells() -> Vec<ArtFootprint> {
+    let rows = heart_rows()
+    let dots: Vec<ArtFootprint> = []
+    for y in 0..rows.len() {
+        for x in 0..rows[y].len() {
+            if rows[y].byte(x) == '#' {
+                dots.push(ArtFootprint { x: x, y: y, w: 1, h: 1 })
+            }
+        }
+    }
+    dots
+}
+
+priv fn art_heart() -> Vec<ArtBox> {
+    let boxes: Vec<ArtBox> = []
+    let last = heart_rows().len()-1
+    for p in art_heart_cells() {
+        let c = if p.y < 3 { ART_RED } else { "#FF7961" }
+        boxes.push(art_box(p.x.to_f64(), (last-p.y).to_f64(), 0.0, 0.974, 0.974, 1.0, c))
+    }
+    boxes
+}
+
+priv fn art_cars() -> Vec<ArtBox> {
+    let boxes: Vec<ArtBox> = [art_box(-0.2, -0.2, 0.0, 6.4, 6.4, 0.18, "#517087")]
+    let fleet = cars()
+    let start = start_positions()
+    let colors = art_swatches()
+    for i in 0..fleet.len() {
+        let p = art_car(fleet[i], start[i])
+        boxes.push(art_box(p.x.to_f64()+0.04, (6-p.y-p.h).to_f64()+0.04, 0.18,
+                           p.w.to_f64()-0.08, p.h.to_f64()-0.08, 0.54, colors[i]))
+    }
+    boxes.push(art_box(start[0].to_f64()+1.5, (5-fleet[0].lane).to_f64()+0.2,
+                       0.72, 0.18, 0.6, 0.02, ART_CREAM))
+    boxes
+}
+
+// Unfolded display pose of the first beads. The solution card uses the
+// full folded path returned by the solver.
+priv fn art_beads() -> Vec<ArtBox> {
+    let path: Vec<[f64; 3]> = [
+        [0.0,3.0,0.0], [1.0,3.0,0.0], [2.0,3.0,0.0], [2.0,2.0,0.0],
+        [2.0,1.0,0.0], [2.0,1.0,1.0], [2.0,1.0,2.0], [3.0,1.0,2.0],
+        [4.0,1.0,2.0], [4.0,1.0,1.0], [4.0,1.0,0.0], [4.0,0.0,0.0],
+        [5.0,0.0,0.0], [6.0,0.0,0.0]
+    ]
+    let colors = [ART_RED, ART_MANGO, ART_CREAM, ART_MINT, ART_AZURE]
+    let boxes: Vec<ArtBox> = []
+    for i in 0..path.len() {
+        let p = path[i]
+        boxes.push(art_box(p[0], p[1], p[2], 0.93, 0.93, 0.93, colors[i/3]))
+    }
+    boxes.push(art_box(6.93, 0.3, 0.3, 0.02, 0.33, 0.33, ART_INK))
+    boxes
+}
+
+priv fn art_key() -> Vec<ArtBox> {
+    let height = HEIGHT.to_f64()
+    let slot = 13.0 + ART_PLAY
+    let at = (32.0-slot)/2.0
+    let seat = 7.0 - ART_PLAY/2.0
+    [
+        art_box(0.0, 0.0, 0.0, 32.0, 13.0, height, ART_MANGO),
+        art_box(at, 0.0, seat, slot, 13.0, height-seat, ""),
+        art_box(9.5, -9.5, 26.0, 13.0, 32.0, height, ART_RED),
+        art_box(9.5, -ART_PLAY/2.0, 26.0, 13.0, slot, 7.0+ART_PLAY/2.0, "")
+    ]
+}
+
+priv fn art_level(bars: Vec<Vec<u64>>, code: u64, n: u64) -> f64 {
+    bars[code/2][if code%2 == 0 { n } else { 2-n }].to_f64()
+}
+
+priv const ART_WIDTH: f64 = 13.0
+priv const ART_LENGTH: f64 = 70.0
+priv const ART_PITCH: f64 = 19.0
+
+priv fn art_beam(i: u64, x: f64, width: f64, height: f64, color: str) -> ArtBox {
+    let lane = ((i%3).to_f64()-1.0)*ART_PITCH + (ART_LENGTH-ART_WIDTH)/2.0
+    if i < 3 { return art_box(x, lane, 0.0, width, ART_WIDTH, height, color) }
+    // Lift two columns above the weave to show their downward-facing cuts.
+    let lift = if i == 3 { 0.0 } else if i == 4 { 18.0 } else { 34.0 }
+    art_box(lane, x, lift+HEIGHT.to_f64()-height, ART_WIDTH, width, height, color)
+}
+
+priv fn art_loom(codes: Vec<u64>) -> Vec<ArtBox> {
+    let bars = teeth()
+    let colors = [ART_MANGO, ART_RED, ART_MANGO, ART_MINT, ART_AZURE, ART_MINT]
+    let boxes: Vec<ArtBox> = []
+    let slot = ART_WIDTH + ART_PLAY
+    for i in 0..codes.len() {
+        let end = 0.0
+        for n in 0..3u64 {
+            let at = (ART_LENGTH-slot)/2.0 + (n.to_f64()-1.0)*ART_PITCH
+            let depth = art_level(bars, codes[i], n) - ART_PLAY/2.0
+            boxes.push(art_beam(i, end, at-end, HEIGHT.to_f64(), colors[i]))
+            boxes.push(art_beam(i, at, slot, depth, colors[i]))
+            end = at+slot
+        }
+        boxes.push(art_beam(i, end, ART_LENGTH-end, HEIGHT.to_f64(), colors[i]))
+    }
+    boxes
+}
+
+priv fn art_text(x: u64, y: u64, size: u64, label: str, color: str, spacing: str, weight: u64) -> str {
+    "<text x=\"$x\" y=\"$y\" font-family=\"Helvetica Neue,Arial,sans-serif\" font-weight=\"$weight\" font-size=\"$size\" letter-spacing=\"$spacing\" fill=\"$color\">$label</text>"
+}
+
+priv fn art_save(name: str, w: u64, h: u64, body: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 $w $h\" width=\"$w\" height=\"$h\">$body</svg>\n"
+    std.sys.write_text("docs/art/$name.svg", svg)?
+}
+
+priv fn art_sample(name: str, faces: Vec<ArtFace>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    art_save(name, 420, 280, art_draw(faces, 25.0, 26.0, 370.0, 228.0))?
+}
+
+priv fn art_illustrations(codes: Vec<u64>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let heart = art_faces(art_heart())
+    let loom = art_faces(art_loom(codes))
+    let beads = art_faces(art_beads())
+    art_sample("duet", heart)?
+    art_sample("loom", loom)?
+    art_sample("sidetrack", art_faces(art_cars()))?
+    art_sample("switchback", beads)?
+    art_sample("fit-key", art_faces(art_key()))?
+    let cover = "<rect width=\"1200\" height=\"424\" rx=\"22\" fill=\"$ART_INK\"/>"
+    cover.push("<defs><pattern id=\"dot\" width=\"22\" height=\"22\" patternUnits=\"userSpaceOnUse\"><circle cx=\"2\" cy=\"2\" r=\"1.5\" fill=\"#486275\"/></pattern></defs>")
+    cover.push("<rect x=\"525\" y=\"21\" width=\"650\" height=\"380\" fill=\"url(#dot)\"/>")
+    cover.push(art_text(52,56,17,"POLYNOMIAL   /   COLLECTION    01",ART_MINT,"3",800))
+    cover.push(art_text(46,180,122,"PUZZLE",ART_CREAM,"-6",900))
+    cover.push(art_text(46,290,122,"PRESS",ART_CREAM,"-6",900))
+    cover.push(art_text(54,363,23,"Print four puzzles. Solve five challenges.",ART_MANGO,"0",600))
+    cover.push(art_draw(heart, 530.0, 45.0, 267.0, 213.0))
+    cover.push(art_draw(loom, 798.0, 55.0, 351.0, 309.0))
+    cover.push(art_draw(beads, 535.0, 260.0, 300.0, 139.0))
+    art_save("cover", 1200, 424, cover)?
+    let icon = "<rect width=\"80\" height=\"80\" rx=\"18\" fill=\"$ART_INK\"/>"
+    icon.push(art_draw(heart, 7.0, 7.0, 66.0, 66.0))
+    art_save("icon", 80, 80, icon)?
+}
+
+test "adjacent solids hide their shared face and a cut exposes it again" {
+    let parts: Vec<ArtBox> = [
+        art_box(0.0,0.0,0.0,1.0,1.0,1.0,ART_RED),
+        art_box(1.0,0.0,0.0,1.0,1.0,1.0,ART_MINT)
+    ]
+    let faces = art_faces(parts)
+    assert faces.len() == 5
+    assert faces[0].color == art_shade(ART_RED,1)
+    parts.push(art_box(1.0,0.0,0.0,1.0,1.0,1.0,""))
+    let cut = art_faces(parts)
+    assert cut.len() == 3
+    assert cut[0].color == art_shade(ART_RED,0)
+}

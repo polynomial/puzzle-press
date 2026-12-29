@@ -1,4 +1,8 @@
 Package {
     name: "press"
     entry: "press.main"
+    deps: [
+        Dep { name: "zip", source: .Blood }
+        Dep { name: "xml", source: .Blood }
+    ]
 }

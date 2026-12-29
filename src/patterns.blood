@@ -1,0 +1,106 @@
+/// Discretize the printed shapes for the exact-cover and sliding searches.
+namespace press
+
+@derive(Copy, Eq)
+struct Cell { x: i64, y: i64, z: i64 = 0 }
+
+fn outline(rows: Vec<str>) -> Vec<Cell> {
+    let points: Vec<Cell> = []
+    for y in 0..rows.len() {
+        for x in 0..rows[y].len() {
+            if rows[y].byte(x) == 35 { points.push(Cell { x: x.to_i64(), y: y.to_i64() }) }
+        }
+    }
+    points
+}
+
+fn cube_cell(i: u64) -> Cell {
+    Cell { x: (i%3).to_i64(), y: ((i/3)%3).to_i64(), z: (i/9).to_i64() }
+}
+
+fn target(cube: bool) -> Vec<Cell> {
+    if cube { return [cube_cell(i) for i in 0..27u64] }
+    outline(heart_rows())
+}
+
+fn bit_for(board: Vec<Cell>, at: Cell) -> u64 {
+    for i in 0..board.len() { if board[i] == at { return 1u64 << i } }
+    0
+}
+
+/// Choose two different axes for the tile plane. Both signs are legal
+/// because the printed tiles may be flipped. Anchor the first occupied cell.
+fn placements(rows: Vec<str>, board: Vec<Cell>, axes: u64) -> Vec<u64> {
+    let shape = outline(rows)
+    let masks: Vec<u64> = []
+    if shape.is_empty() || board.len() != 27 { return [] }
+    for a in 0..axes {
+        for b in 0..axes {
+            if a == b { continue }
+            for sx in [1i64,-1] {
+                for sy in [1i64,-1] {
+                    for origin in board {
+                        let mask: u64 = 0
+                        for p in shape {
+                            let v = [origin.x, origin.y, origin.z]
+                            v[a] += sx * (p.x - shape[0].x)
+                            v[b] += sy * (p.y - shape[0].y)
+                            let bit = bit_for(board, Cell { x: v[0], y: v[1], z: v[2] })
+                            if bit == 0 { mask = 0; break }
+                            mask |= bit
+                        }
+                        if mask != 0 && !masks.contains(mask) { masks.push(mask) }
+                    }
+                }
+            }
+        }
+    }
+    masks.sort()
+    masks
+}
+
+fn tracks_for(fleet: Vec<Car>) -> Vec<Vec<u64>> {
+    let tracks: Vec<Vec<u64>> = []
+    for car in fleet {
+        if car.lane >= 6 || car.size == 0 || car.size > 6 { return [] }
+        let lane: Vec<u64> = []
+        for pos in 0..7-car.size {
+            let mask: u64 = 0
+            for k in pos..pos+car.size {
+                let bit = if car.horizontal { car.lane*6+k } else { k*6+car.lane }
+                mask |= 1u64 << bit
+            }
+            lane.push(mask)
+        }
+        tracks.push(lane)
+    }
+    tracks
+}
+
+pub fn patterns() -> Patterns {
+    let flat = target(false)
+    let cube = target(true)
+    let shapes = tiles()
+    Patterns {
+        heart: [placements(t,flat,2) for t in shapes]
+        cube: [placements(t,cube,3) for t in shapes]
+        bars: teeth()
+        height: HEIGHT
+        cord: CORD
+        tracks: tracks_for(cars())
+        start: start_positions()
+    }
+}
+
+pub fn solve(input: Patterns) -> Witness {
+    let w = Witness {
+        heart: pack(input.heart, false)
+        cube: pack(input.cube, true)
+        order: []
+        loom: weave(input.bars, input.height)
+        snake: fold(input.cord)
+        slides: route(input.tracks, input.start)
+    }
+    w.order = stacking(w.cube)
+    w
+}

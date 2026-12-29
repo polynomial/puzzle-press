@@ -1,0 +1,163 @@
+/// Render the replayed answers as spoiler cards and step-by-step directions.
+namespace press
+
+priv fn art_rect(x: u64, y: u64, w: u64, h: u64, color: str, r: u64) -> str {
+    "<rect x=\"$x\" y=\"$y\" width=\"$w\" height=\"$h\" rx=\"$r\" fill=\"$color\"/>"
+}
+
+priv fn art_label(x: f64, y: f64, label: str, size: u64) -> str {
+    let cx = std.text.fmt_f64_fixed(x,1)
+    let cy = std.text.fmt_f64_fixed(y,1)
+    "<text x=\"$cx\" y=\"$cy\" text-anchor=\"middle\" fill=\"$ART_INK\" font-size=\"$size\" font-family=\"Arial,sans-serif\" font-weight=\"bold\">$label</text>"
+}
+
+priv fn art_tile(mut svg: str, x: u64, y: u64, width: u64, color: str, label: str) {
+    svg.push(art_rect(x+1, y+1, width-2, width-2, color, 6))
+    svg.push(art_label((x+width/2).to_f64(), (y+width/2+6).to_f64(), label, 17))
+}
+
+priv fn art_flat(masks: Vec<u64>) -> str {
+    let svg = art_rect(0,0,356,310,ART_INK,12)
+    let dots = art_heart_cells()
+    let colors = art_swatches()
+    for i in 0..masks.len() {
+        for bit in 0..dots.len() {
+            if masks[i] & (1u64 << bit) == 0 { continue }
+            let p = dots[bit]
+            art_tile(mut svg, 17+p.x*46, 17+p.y*46, 46, colors[i], letter(i))
+        }
+    }
+    svg
+}
+
+priv fn art_layers(answer: Vec<u64>, snake: bool) -> str {
+    let svg = art_rect(0,0,510,197,ART_INK,12)
+    let colors = art_swatches()
+    let names = ["BOTTOM","MIDDLE","TOP"]
+    for layer in 0..3u64 {
+        let left = layer*166
+        svg.push(art_text(left+25, 31, 14, names[layer], ART_CREAM, "1.3", 800))
+        // Both puzzles number voxels with x varying fastest. Each Duet
+        // piece covers a mask, while each bead occupies one voxel.
+        for i in 0..answer.len() {
+            let mask = if snake { 1u64 << answer[i] } else { answer[i] }
+            let label = if snake { "${i+1}" } else { letter(i) }
+            let color = colors[if snake { i/3 } else { i }]
+            for j in 0..9u64 {
+                if mask & (1u64 << (layer*9+j)) == 0 { continue }
+                art_tile(mut svg, left+23+(j%3)*44, 46+(j/3)*44, 44, color, label)
+            }
+        }
+    }
+    svg
+}
+
+priv fn art_layout(state: u64) -> str {
+    let svg = art_rect(0,0,314,294,ART_INK,15)
+    for row in 0..6u64 {
+        for col in 0..6u64 {
+            svg.push(art_rect(12+col*45, 12+row*45, 43, 43, "#254258", 6))
+        }
+    }
+    let fleet = cars()
+    let colors = art_swatches()
+    for i in 0..fleet.len() {
+        let p = art_car(fleet[i], (state >> (3*i)) & 7)
+        let x = 12+p.x*45
+        let y = 12+p.y*45
+        svg.push(art_rect(x, y, p.w*45-2, p.h*45-2, colors[i], 6))
+        svg.push(art_label((x-1).to_f64()+p.w.to_f64()*22.5,
+                           (y+5).to_f64()+p.h.to_f64()*22.5, letter(i), 19))
+        if i == 0 { svg.push(art_rect(x+71, y+8, 5, 26, ART_INK, 2)) }
+    }
+    svg.push("<path d=\"M288 115L303 124L288 133Z\" fill=\"$ART_RED\"/>")
+    svg
+}
+
+priv fn art_weave(codes: Vec<u64>) -> str {
+    let svg = art_rect(0,0,450,305,ART_INK,12)
+    let bars = teeth()
+    for i in 0..codes.len() {
+        let x = 47+222*(i/3)
+        let y = 53+81*(i%3)
+        let code = codes[i]
+        svg.push(art_text(x-25, y+27, 19, letter(code/2), ART_CREAM, "0", 800))
+        let color = if i < 3 { ART_MANGO } else { ART_MINT }
+        svg.push(art_rect(x, y, 154, 37, color, 0))
+        for j in 0..3u64 {
+            let u = x+20+j*42
+            let level = art_level(bars, code, j)
+            let cut = std.text.fmt_f64_fixed(37.0-2.2*level*17.0/HEIGHT.to_f64(),1)
+            let depth = std.text.fmt_f64_fixed(level-ART_PLAY/2.0,1)
+            svg.push("<rect x=\"$u\" y=\"$y\" width=\"29\" height=\"$cut\" rx=\"0\" fill=\"$ART_INK\"/>")
+            svg.push(art_text(u+2, y+56, 14, depth, ART_CREAM, "0", 500))
+        }
+    }
+    svg.push(art_text(21, 28, 14, "ROWS     L → R", ART_MANGO, "1.5", 800))
+    svg.push(art_text(243, 28, 14, "COLUMNS     T → B", ART_MINT, "1.5", 800))
+    svg
+}
+
+priv fn art_solutions(order: str, moves: Vec<str>) -> str {
+    let lines: Vec<str> = [
+        "# One solution to each challenge",
+        "",
+        "The colors and letters are diagram keys. All plates print in one color. The [play guide](play.md) shows how to start without revealing the answers.",
+        "",
+        "## Duet",
+        "",
+        "![Heart with the seven tile letters](art/heart.svg)",
+        "",
+        "Build the cube in order **$order**. Read each layer from above without turning the cube. A letter across two layers is one upright piece.",
+        "",
+        "![Cube layers from bottom to top](art/cube.svg)",
+        "",
+        "## Loom",
+        "",
+        "Read the gold rows from left to right, starting with the back row. Read mint columns from back to front, starting with the left column. Numbers give the remaining bar thickness under each cut in mm. Turn the mint bars slot-side down along their long axes.",
+        "",
+        "![Six notch profiles](art/weave.svg)",
+        "",
+        "## Sidetrack",
+        "",
+        "Use the [starting layout](art/slide-0.svg). Count a continuous slide of one block as one move. The arrows show direction and the numbers show spaces. When A reaches the right edge, pull it out.",
+        ""
+    ]
+    for i in 0..moves.len() { lines.push("${i+1}. ${moves[i]}") }
+    lines.push("")
+    lines.push("## Switchback")
+    lines.push("")
+    lines.push("Thread from bead 1 through 27. Each number marks its final position. Look down on the three layers from the same side. The knots face out at 1 and 27.")
+    lines.push("")
+    lines.push("![Numbered positions on each layer](art/snake.svg)")
+    lines.push("")
+    std.text.join(lines, "\n")
+}
+
+/// The caller supplies a validated witness and the moves from its replay.
+pub fn guides(w: Witness, moves: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("docs/art")?
+    art_illustrations(w.loom)?
+    art_save("heart", 356, 310, art_flat(w.heart))?
+    art_save("cube", 510, 197, art_layers(w.cube,false))?
+    art_save("snake", 510, 197, art_layers(w.snake,true))?
+    art_save("weave", 450, 305, art_weave(w.loom))?
+    for i in 0..w.slides.len() {
+        art_save("slide-$i", 314, 294, art_layout(w.slides[i]))?
+    }
+    let order = std.text.join([letter(i) for i in w.order], " → ")
+    let encoded = std.text.join([std.json.encode(m) for m in moves], ", ")
+    let steps = "{\"moves\": [$encoded], \"order\": ${std.json.encode(order)}}\n"
+    std.sys.write_text("docs/steps.json", steps)?
+    std.sys.write_text("docs/solutions.md", art_solutions(order, moves))?
+}
+
+test "turning a Loom bar reverses the thickness labels on its card" {
+    let bar = teeth()[0]
+    let first = std.text.fmt_f64_fixed(bar[0].to_f64()-ART_PLAY/2.0,1)
+    let last = std.text.fmt_f64_fixed(bar[2].to_f64()-ART_PLAY/2.0,1)
+    let forward = art_weave([0])
+    let reverse = art_weave([1])
+    assert forward.find(">$first</text>")? < forward.find(">$last</text>")?
+    assert reverse.find(">$last</text>")? < reverse.find(">$first</text>")?
+}

@@ -1,0 +1,59 @@
+namespace press
+
+test "all print plates have closed surfaces and bed clearance" {
+    for slug in slugs() { assert valid_plate(plate(slug)) }
+    assert !valid_plate(plate("unknown"))
+}
+
+test "a missing triangle opens the key seam" {
+    let pieces = plate("fit-key")
+    let key = pieces[0].clone()
+    // A face parallel to the X axis contributes no signed volume. Its
+    // removal must still fail the seam check.
+    let _ = key.faces.pop()?
+    assert !valid_surface(key)
+}
+
+test "two keys at the same bed location overlap" {
+    let pieces = plate("fit-key")
+    assert !valid_plate([pieces[0].clone(), pieces[0].clone()])
+}
+
+test "a detached component fails even when both volumes are present" {
+    let p = part("split", 500, 500, [brick(0,0,0,100,100,100), brick(200,0,0,100,100,100)], [])
+    assert p.volume == 2000000
+    assert !valid_surface(p)
+}
+
+test "material volume must agree with the cells and winding must be positive" {
+    let p = part("block", 500, 500, [brick(0,0,0,100,100,100)], [])
+    assert valid_surface(p)
+    p.volume += 1
+    assert !valid_surface(p)
+    for f in mut p.faces {
+        let b = f.b
+        f.b = f.c
+        f.c = b
+    }
+    p.volume = -1000000
+    assert !valid_surface(p)
+}
+
+test "bed margin, height, bed contact and part spacing are enforced" {
+    let block = brick(0,0,0,100,100,100)
+    let left = part("left", 500, 500, [block], [])
+    assert valid_plate([left.clone(), part("right", 900, 500, [block], [])])
+    assert !valid_plate([left.clone(), part("right", 899, 500, [block], [])])
+    assert !valid_plate([part("margin", 499, 500, [block], [])])
+    assert !valid_plate([part("edge", 500, 25001, [block], [])])
+    assert !valid_plate([part("tall", 500, 500, [brick(0,0,0,100,100,25601)], [])])
+    assert !valid_plate([part("raised", 500, 500, [brick(0,0,1,100,100,100)], [])])
+}
+
+test "a duplicate triangle makes a seam non-manifold" {
+    let pieces = plate("fit-key")
+    let key = pieces[0].clone()
+    let last = key.faces[key.faces.len() - 1].clone()
+    key.faces.push(last)
+    assert !valid_surface(key)
+}

@@ -1,0 +1,204 @@
+namespace press
+
+/// Coordinates are integer hundredths of a millimeter throughout construction.
+@derive(Copy, Eq, Hash)
+pub struct Vertex { x: i64, y: i64, z: i64 }
+
+@derive(Eq)
+pub struct Triangle { a: Vertex, b: Vertex, c: Vertex }
+
+pub struct Part {
+    name: str
+    faces: Vec<Triangle>
+    // Sum of filled grid cells, independent of the exported surface.
+    volume: i64 = 0
+}
+
+@derive(Copy)
+priv struct Brick { low: Vertex, high: Vertex }
+
+priv fn point(x: i64, y: i64, z: i64) -> Vertex {
+    Vertex { x, y, z }
+}
+
+priv fn brick(x: i64, y: i64, z: i64, w: i64, d: i64, h: i64) -> Brick {
+    assert w > 0 && d > 0 && h > 0
+    Brick { low: point(x, y, z), high: point(x + w, y + d, z + h) }
+}
+
+priv fn split_axis(mut axis: Vec<i64>, low: i64, high: i64) {
+    if !axis.contains(low) { axis.push(low) }
+    if !axis.contains(high) { axis.push(high) }
+}
+
+// Reverse all four corners of a negative face, preserving the diagonal
+// and the order of both triangles in the print files.
+priv fn quad(mut faces: Vec<Triangle>, a: Vertex, b: Vertex, c: Vertex, d: Vertex) {
+    faces.push(Triangle { a, b, c })
+    faces.push(Triangle { a: c, b: d, c: a })
+}
+
+// One empty cell of padding on each side allows six direct neighbor lookups.
+priv struct Grid {
+    xs: Vec<i64> = []
+    ys: Vec<i64> = []
+    zs: Vec<i64> = []
+    dx: u64 = 0
+    dy: u64 = 0
+    filled: Vec<bool> = []
+}
+
+priv fn Grid.split(mut grid: Grid, boxes: Vec<Brick>) {
+    for b in boxes {
+        split_axis(mut grid.xs, b.low.x, b.high.x)
+        split_axis(mut grid.ys, b.low.y, b.high.y)
+        split_axis(mut grid.zs, b.low.z, b.high.z)
+    }
+}
+
+priv fn Grid.fill(mut grid: Grid, boxes: Vec<Brick>, solid: bool) {
+    for b in boxes {
+        // Each endpoint was inserted by split, so these ranges are exact.
+        let x0 = grid.xs.view_of().partition_point({ v => v < b.low.x })
+        let x1 = grid.xs.view_of().partition_point({ v => v < b.high.x })
+        let y0 = grid.ys.view_of().partition_point({ v => v < b.low.y })
+        let y1 = grid.ys.view_of().partition_point({ v => v < b.high.y })
+        let z0 = grid.zs.view_of().partition_point({ v => v < b.low.z })
+        let z1 = grid.zs.view_of().partition_point({ v => v < b.high.z })
+        for i in x0..x1 {
+            for j in y0..y1 {
+                let base = (i + 1) * grid.dx + (j + 1) * grid.dy + 1
+                for k in z0..z1 { grid.filled[base + k] = solid }
+            }
+        }
+    }
+}
+
+priv fn build_grid(add: Vec<Brick>, cut: Vec<Brick>) -> Grid {
+    // Split even at internal faces, so adjacent cells always share full edges.
+    let grid = Grid {}
+    grid.split(add)
+    grid.split(cut)
+    grid.xs.sort()
+    grid.ys.sort()
+    grid.zs.sort()
+    grid.dy = grid.zs.len() + 1
+    grid.dx = (grid.ys.len() + 1) * grid.dy
+    grid.filled = Vec.filled<bool>((grid.xs.len() + 1) * grid.dx, false)
+    grid.fill(add, true)
+    grid.fill(cut, false)
+    grid
+}
+
+priv fn part(name: str, x: i64, y: i64, add: Vec<Brick>, cut: Vec<Brick>) -> Part {
+    let grid = build_grid(add, cut)
+    let dx = grid.dx
+    let dy = grid.dy
+    let xs = grid.xs.view_of()
+    let ys = grid.ys.view_of()
+    let zs = grid.zs.view_of()
+    let filled = grid.filled.view_of()
+    let faces: Vec<Triangle> = []
+    let volume: i64 = 0
+    for i in 1..xs.len() {
+        let x0 = xs[i - 1] + x
+        let x1 = xs[i] + x
+        for j in 1..ys.len() {
+            let y0 = ys[j - 1] + y
+            let y1 = ys[j] + y
+            for k in 1..zs.len() {
+                let n = i * dx + j * dy + k
+                if !filled[n] { continue }
+                let z0 = zs[k - 1]
+                let z1 = zs[k]
+                volume += (x1 - x0) * (y1 - y0) * (z1 - z0)
+                let p000 = point(x0, y0, z0)
+                let p001 = point(x0, y0, z1)
+                let p010 = point(x0, y1, z0)
+                let p011 = point(x0, y1, z1)
+                let p100 = point(x1, y0, z0)
+                let p101 = point(x1, y0, z1)
+                let p110 = point(x1, y1, z0)
+                let p111 = point(x1, y1, z1)
+                // Visit cells in XYZ order, then faces -X,+X,-Y,+Y,-Z,+Z.
+                if !filled[n - dx] { quad(mut faces, p001, p011, p010, p000) }
+                if !filled[n + dx] { quad(mut faces, p100, p110, p111, p101) }
+                if !filled[n - dy] { quad(mut faces, p100, p101, p001, p000) }
+                if !filled[n + dy] { quad(mut faces, p010, p011, p111, p110) }
+                if !filled[n - 1] { quad(mut faces, p010, p110, p100, p000) }
+                if !filled[n + 1] { quad(mut faces, p001, p101, p111, p011) }
+            }
+        }
+    }
+    Part { name: name.clone(), faces: move faces, volume }
+}
+
+@derive(Copy, Eq, Hash)
+priv struct Seam { start: Vertex, end: Vertex }
+
+priv fn valid_surface(p: Part) -> bool {
+    if p.faces.is_empty() { return false }
+    let edges: Set<Seam> = Set.new()
+    let neighbors: Map<Vertex, Vec<Vertex>> = Map.new()
+    let twice_volume: i64 = 0
+    for f in p.faces {
+        let a = f.a
+        let b = f.b
+        let c = f.c
+        if a == b || b == c || c == a { return false }
+        for edge in [Seam { start: a, end: b }, Seam { start: b, end: c }, Seam { start: c, end: a }] {
+            if !edges.insert(edge) { return false }
+            neighbors.push_entry(edge.start, edge.end)
+        }
+        // The x component of the divergence theorem. Keeping the factor
+        // of two makes the comparison exact for both halves of each quad.
+        twice_volume += a.x * ((b.y - a.y) * (c.z - a.z) - (b.z - a.z) * (c.y - a.y))
+    }
+    for edge in edges.items_view() {
+        if !edges.contains(Seam { start: edge.end, end: edge.start }) { return false }
+    }
+    // Removing the visited vertices leaves only detached components.
+    let stack: Vec<Vertex> = [p.faces[0].a]
+    while !stack.is_empty() {
+        let v = stack.pop() ?? return false
+        if neighbors.remove(v) is .Some(next) {
+            for w in next { stack.push(w) }
+        }
+    }
+    neighbors.len() == 0 && twice_volume > 0 && twice_volume % 2 == 0 && twice_volume / 2 == p.volume
+}
+
+priv fn bounds(faces: Vec<Triangle>) -> Brick {
+    let low = faces[0].a
+    let high = low
+    for f in faces {
+        for v in [f.a, f.b, f.c] {
+            low.x = std.num.min(low.x, v.x)
+            low.y = std.num.min(low.y, v.y)
+            low.z = std.num.min(low.z, v.z)
+            high.x = std.num.max(high.x, v.x)
+            high.y = std.num.max(high.y, v.y)
+            high.z = std.num.max(high.z, v.z)
+        }
+    }
+    Brick { low, high }
+}
+
+/// Require a 5 mm bed margin, contact at z=0, and 3 mm between parts.
+pub fn valid_plate(parts: Vec<Part>) -> bool {
+    if parts.is_empty() { return false }
+    let placed: Vec<Brick> = []
+    for p in parts {
+        if p.faces.is_empty() { return false }
+        let b = bounds(p.faces)
+        if b.low.x < 500 || b.low.y < 500 || b.high.x > 25100 || b.high.y > 25100
+            || b.low.z != 0 || b.high.z <= 0 || b.high.z > 25600 { return false }
+        for prev in placed {
+            if b.low.x - prev.high.x < 300 && prev.low.x - b.high.x < 300
+                && b.low.y - prev.high.y < 300 && prev.low.y - b.high.y < 300 { return false }
+        }
+        if !valid_surface(p) { return false }
+        placed.push(b)
+    }
+    true
+}

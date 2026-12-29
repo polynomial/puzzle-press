@@ -1,0 +1,50 @@
+/// Shared by the searches, physical models, replay and player guides.
+/// Bar heights in this file are integral millimeters.
+namespace press
+
+pub const HEIGHT: u64 = 17
+pub const CORD: str = "KSLLSLLSLLSLLSLLSLLSLSLLLLK"
+
+pub fn teeth() -> Vec<Vec<u64>> {
+    [[6,11,9], [11,8,4], [6,11,4], [13,9,6], [13,6,8], [13,4,11]]
+}
+
+pub fn heart_rows() -> Vec<str> {
+    [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."]
+}
+
+pub fn tiles() -> Vec<Vec<str>> {
+    [
+        ["##", "##", "#."], ["###", ".#."], ["##.", ".##"],
+        ["#..", "###"], ["##", "##"], ["##", "#."], ["###"]
+    ]
+}
+
+@derive(Copy)
+pub struct Car { horizontal: bool, lane: u64, size: u64 }
+
+/// Board coordinates start at the upper left. A is the marked escape block.
+pub fn cars() -> Vec<Car> {
+    [
+        Car { horizontal: true, lane: 2, size: 2 },
+        Car { horizontal: true, lane: 0, size: 3 },
+        Car { horizontal: false, lane: 4, size: 3 },
+        Car { horizontal: true, lane: 5, size: 3 },
+        Car { horizontal: true, lane: 1, size: 2 },
+        Car { horizontal: false, lane: 2, size: 2 },
+        Car { horizontal: false, lane: 5, size: 2 },
+        Car { horizontal: false, lane: 3, size: 2 },
+        Car { horizontal: false, lane: 5, size: 2 },
+        Car { horizontal: false, lane: 0, size: 2 },
+        Car { horizontal: true, lane: 3, size: 2 }
+    ]
+}
+
+pub fn start_positions() -> Vec<u64> { [0,1,0,0,2,2,1,4,3,0,3] }
+
+pub fn letter(i: u64) -> str {
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    alphabet[i..i+1].clone()
+}
+
+pub fn slugs() -> Vec<str> { ["duet","fit-key","loom","sidetrack","switchback"] }

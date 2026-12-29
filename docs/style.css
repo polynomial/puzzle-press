@@ -28,17 +28,16 @@ article{scroll-margin-top:10px}
 .image{background:#edeae1;border-radius:13px;margin:0 0 22px}
 .image img{height:205px;width:100%;object-fit:contain}
 article small,.cost,.start small{color:#326558}
-.download,button{display:block;text-align:center;background:var(--ink);color:white;border-radius:11px;padding:14px 15px;font-size:17px;font-weight:750;margin:19px 0;cursor:pointer;border:none}
+.download,.controls label,.controls span{display:block;text-align:center;background:var(--ink);color:white;border-radius:11px;padding:14px 15px;font-size:17px;font-weight:750;margin:19px 0;cursor:pointer;border:none}
 .start .download{max-width:410px}
-.download:hover,button:enabled:hover,.jump a:hover{color:var(--ink);background:var(--mint)}
+.download:hover,.controls label:hover,.jump a:hover{color:var(--ink);background:var(--mint)}
 details{border-top:1px solid #dedbd2}
 summary{padding:13px 0;cursor:pointer;font-weight:700}
 details[open] summary{color:#14705d}
 details img{margin:0 auto 15px}
 pre{letter-spacing:.28em;color:var(--ink);font-size:1.15em;line-height:1.55}
-button{margin:0;padding:10px 20px;font-size:20px}
-button:disabled{opacity:.25}
-.controls[hidden]{display:none}
+.controls label,.controls span{margin:0;padding:10px 20px;font-size:20px}
+.controls span{opacity:.25}
 footer.wrap{padding:32px 0 50px;font-size:15px}
 @media(max-width:740px){
   .intro,.shelf{grid-template-columns:1fr}
@@ -52,3 +51,8 @@ footer.wrap{padding:32px 0 50px;font-size:15px}
   .intro{padding:0 5px}
   .cost{letter-spacing:0}
 }
+.sequence{position:relative;margin-bottom:16px}
+.sequence input{position:absolute;opacity:0;width:1px;height:1px}
+.sequence .step{display:none}
+.sequence input:checked+.step{display:block}
+.sequence input:focus-visible+.step{outline:3px solid var(--ink);outline-offset:4px}

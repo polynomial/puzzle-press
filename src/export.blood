@@ -1,0 +1,163 @@
+/// Binary STL and uncompressed, deterministic 3MF from one validated mesh.
+/// All physical coordinates here are nonnegative hundredths of a millimeter.
+namespace press
+
+fn put_float(mut out: std.bytes.Bytes, f: f32) { out.push_u32_le(f.to_bits()) }
+
+fn put_vertex(mut out: std.bytes.Bytes, v: Vertex) {
+    for c in [v.x,v.y,v.z] { put_float(mut out,c.to_f32()/100.0) }
+}
+
+fn binary_stl(parts: Vec<Part>) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str("Puzzle Press | millimeters")
+    while bytes.len() < 80 { bytes.push_byte(0) }
+    let count: u64 = 0
+    for p in parts { count += p.faces.len() }
+    bytes.push_u32_le(count.to_u32())
+    for p in parts {
+        for t in p.faces {
+            let a = [t.a.x,t.a.y,t.a.z]
+            let b = [t.b.x,t.b.y,t.b.z]
+            let c = [t.c.x,t.c.y,t.c.z]
+            // All normals in these rectilinear models are axis aligned.
+            for i in 0..3u64 {
+                let j = (i+1)%3
+                let k = (i+2)%3
+                let d = (b[j]-a[j])*(c[k]-a[k]) - (b[k]-a[k])*(c[j]-a[j])
+                put_float(mut bytes, if d == 0 { 0.0 } else if d < 0 { -1.0 } else { 1.0 })
+            }
+            put_vertex(mut bytes,t.a)
+            put_vertex(mut bytes,t.b)
+            put_vertex(mut bytes,t.c)
+            bytes.push_u16_le(0)
+        }
+    }
+    std.bytes.Bytes.into_vec(move bytes)
+}
+
+fn mm(c: i64) -> str {
+    let integral = c/100
+    let frac = c%100
+    if frac == 0 { return "$integral" }
+    if frac%10 == 0 { return "$integral.${frac/10}" }
+    if frac < 10 { return "$integral.0$frac" }
+    "$integral.$frac"
+}
+
+const CONTENT_TYPES: str = r"<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'><Default Extension='rels' ContentType='application/vnd.openxmlformats-package.relationships+xml'/><Default Extension='model' ContentType='application/vnd.ms-package.3dmanufacturing-3dmodel+xml'/></Types>"
+const RELATIONSHIPS: str = r"<Relationships xmlns='http://schemas.openxmlformats.org/package/2006/relationships'><Relationship Target='/3D/3dmodel.model' Id='rel0' Type='http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel'/></Relationships>"
+
+fn object_xml(mut model: str, id: u64, p: Part) {
+    let name = p.name.replace("&","&amp;").replace("'","&apos;").replace("<","&lt;")
+    model.push("<object id='$id' type='model' name='$name'><mesh><vertices>")
+    let index = Map.new<Vertex,u64>()
+    for t in p.faces {
+        for v in [t.a,t.b,t.c] {
+            if index.contains(v) { continue }
+            let next = index.len()
+            index.insert(v,next)
+            model.push("<vertex x='${mm(v.x)}' y='${mm(v.y)}' z='${mm(v.z)}'/>")
+        }
+    }
+    model.push("</vertices><triangles>")
+    for t in p.faces {
+        let a = index.get(t.a) ?? index.len()
+        let b = index.get(t.b) ?? index.len()
+        let c = index.get(t.c) ?? index.len()
+        model.push("<triangle v1='$a' v2='$b' v3='$c'/>")
+    }
+    model.push("</triangles></mesh></object>")
+}
+
+fn plain_3mf(parts: Vec<Part>) -> Vec<u8> fails { zip.Error } {
+    let model = "<model unit='millimeter' xml:lang='en-US' xmlns='http://schemas.microsoft.com/3dmanufacturing/core/2015/02'><resources>"
+    for i in 0..parts.len() { object_xml(mut model,i+1,parts[i]) }
+    model.push("</resources><build>")
+    for i in 0..parts.len() { model.push("<item objectid='${i+1}'/>") }
+    model.push("</build></model>")
+    let out = zip.Archive.new()
+    out.put("[Content_Types].xml",CONTENT_TYPES,.Stored)?
+    out.put("_rels/.rels",RELATIONSHIPS,.Stored)?
+    out.put("3D/3dmodel.model",model,.Stored)?
+    out.to_bytes()
+}
+
+fn original_vertex(v: Vertex) -> Microns {
+    Microns { x: (v.x*10).to_i32(), y: (v.y*10).to_i32(), z: (v.z*10).to_i32() }
+}
+
+fn original_faces(p: Part) -> Vec<Facet> {
+    [facet(original_vertex(t.a),original_vertex(t.b),original_vertex(t.c)) for t in p.faces]
+}
+
+fn stl_coord(bytes: [u8], at: u64) -> f64 {
+    std.f32.from_bits(std.bytes.load_u32_le(bytes,at)).to_f64()
+}
+
+fn stl_matches(bytes: [u8], parts: Vec<Part>) -> bool {
+    if bytes.len() < 84 { return false }
+    let n = std.bytes.load_u32_le(bytes,80).to_u64()
+    if bytes.len() != 84 + 50*n { return false }
+    let faces: Vec<Facet> = []
+    let expected: Vec<Facet> = []
+    for p in parts {
+        for f in original_faces(p) { expected.push(f) }
+    }
+    for i in 0..n {
+        let v: Vec<Microns> = []
+        for j in 0..3u64 {
+            let at = 96 + i*50 + 12*j
+            let pos = Position { x: stl_coord(bytes,at), y: stl_coord(bytes,at+4), z: stl_coord(bytes,at+8) }
+            for value in [pos.x,pos.y,pos.z] {
+                if !std.f64.is_finite(value) || value < 0.0 || value > 256.0 { return false }
+            }
+            v.push(scaled(pos))
+        }
+        faces.push(facet(v[0],v[1],v[2]))
+    }
+    same_faces(expected,faces)
+}
+
+fn matching_project(path: str, parts: Vec<Part>, native: bool) -> bool needs { std.sys.Fs } {
+    let .Some(project) = read_project(path) else { return false }
+    if project.native != native || project.meshes.len() != parts.len() { return false }
+    for i in 0..parts.len() {
+        if !same_faces(original_faces(parts[i]),project.meshes[i]) { return false }
+    }
+    true
+}
+
+/// Keep native Studio export separate so a design can be regenerated before re-slicing.
+pub fn export_plates(check_native: bool) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, zip.Error } {
+    std.sys.Fs.make_dir_all("prints")?
+    for slug in slugs() {
+        let parts = plate(slug)
+        if !valid_plate(parts) {
+            std.sys.Stdio.eprintln("Invalid geometry or bed layout for $slug")
+            return false
+        }
+        let base = "prints/$slug"
+        std.sys.Fs.write("$base.stl",binary_stl(parts))?
+        std.sys.Fs.write("$base.3mf",plain_3mf(parts)?)?
+        if !stl_matches(std.sys.Fs.read("$base.stl")?,parts) || !matching_project("$base.3mf",parts,false) {
+            std.sys.Stdio.eprintln("Mesh readback failed for $slug")
+            return false
+        }
+        if check_native && !matching_project("prints/a1/$slug-a1.3mf",parts,true) {
+            std.sys.Stdio.eprintln("Regenerate the A1 project for $slug before publishing")
+            return false
+        }
+        std.sys.Stdio.write_out("$slug   ${parts.len()} parts verified\n")?
+    }
+    true
+}
+
+test "binary STL preserves the key, rejects a truncated record and a changed coordinate" {
+    let key = plate("fit-key")
+    let data = binary_stl(key)
+    assert stl_matches(data,key)
+    assert !stl_matches(data.slice(0,data.len()-1),key)
+    data[99] = 0
+    assert !stl_matches(data,key)
+}
