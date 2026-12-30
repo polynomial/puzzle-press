@@ -1,0 +1,776 @@
+namespace press
+
+// Drawings and answer keys look down from above. X runs right, row zero
+// is the back edge, and the first layer rests on the table.
+fn form_pentominoes() -> Vec<Vec<str>> {
+    [
+        ["#####"], ["####", "#..."], ["##..", ".###"], ["####", ".#.."],
+        [".##", "##.", ".#."], ["###", ".#.", ".#."], [".#.", "###", ".#."],
+        ["##.", ".#.", ".##"], ["#..", "#..", "###"], ["#..", "##.", ".##"],
+        ["#.#", "###"], ["###", "##."]
+    ]
+}
+
+const FORM_PENT_NAMES: str = "ILNYFTXZVWUP"
+
+fn form_pent_board(crown: bool) -> Vec<str> {
+    if crown {
+        ["#...##...#", "##..##..##", "##########", "##########",
+         ".########.", ".########.", "..######..", ".########."]
+    } else {
+        [".....##.....", "...######...", ".##########.", "############",
+         "############", ".##########.", "....####....", ".....##.....", ".....##....."]
+    }
+}
+
+// Height maps use one digit per column, measured in unit blocks.
+fn form_cells(rows: Vec<str>) -> Vec<Vertex> {
+    let out: Vec<Vertex> = []
+    for row in 0..rows.len() {
+        for x in 0..rows[row].len() {
+            let h = rows[row].byte(x).to_i64() - 48
+            for z in 0..h { out.push(point(x.to_i64(), (rows.len()-1-row).to_i64(), z)) }
+        }
+    }
+    out
+}
+
+fn form_soma_blocks() -> Vec<Vec<str>> {
+    [
+        ["11","10"], ["111","100"], ["111","010"], ["110","011"],
+        ["21","10"], ["12","10"], ["11","20"]
+    ]
+}
+
+fn form_soma_goal(keep: bool) -> Vec<str> {
+    if keep { ["32323","21112","21112"] } else { ["232","454","232"] }
+}
+
+// Cycle axes, then turn the top face, optionally tipping the solid over
+// first. These 3 × 4 × 2 orientations never interchange the two screw pieces.
+fn form_turn(p: Vertex, turn: u64) -> Vertex {
+    let v = p
+    for _ in 0..turn/8 { v = point(v.y,v.z,v.x) }
+    if turn%8 >= 4 { v = point(v.x, -v.y, -v.z) }
+    for _ in 0..turn%4 { v = point(-v.y,v.x,v.z) }
+    v
+}
+
+fn form_move(p: Vertex, turn: u64, offset: Vertex) -> Vertex {
+    let v = form_turn(p,turn)
+    point(v.x+offset.x,v.y+offset.y,v.z+offset.z)
+}
+
+// Put each row on the bed from left to right, with 4 mm of space between
+// bounding boxes. The same reading order identifies pieces on a single spool.
+fn form_plate(pieces: Vec<Part>, counts: Vec<u64>) -> Vec<Part> {
+    let sizes: Vec<Vertex> = []
+    for p in pieces {
+        let b = bounds(p.faces)
+        sizes.push(point(b.high.x-b.low.x,b.high.y-b.low.y,b.high.z-b.low.z))
+    }
+    let rows: Vec<Vertex> = []
+    let next = 0u64
+    let total = -400i64
+    for n in counts {
+        let w = -400i64
+        let d = 0i64
+        for i in next..next+n {
+            w += sizes[i].x+400
+            d = std.num.max(d,sizes[i].y)
+        }
+        rows.push(point(w,d,0))
+        total += d+400
+        next += n
+    }
+    assert next == pieces.len()
+    let out: Vec<Part> = []
+    next = 0
+    let y = 12800+total/2
+    for r in 0..rows.len() {
+        y -= rows[r].y
+        let x = 12800-rows[r].x/2
+        for i in next..next+counts[r] {
+            out.push(placed(pieces[i],x,y+(rows[r].y-sizes[i].y)/2,0))
+            x += sizes[i].x+400
+        }
+        next += counts[r]
+        y -= 400
+    }
+    out
+}
+
+// Fuse columns along full shared edges. Clearances are only on the outer
+// boundary. Each column and each join grows directly from the print bed.
+fn form_block(name: str, cells: Vec<Vertex>, pitch: i64, rise: i64, inset: Vertex) -> Part {
+    let boxes: Vec<Brick> = []
+    let w = pitch-2*inset.x
+    let d = pitch-2*inset.y
+    for p in cells {
+        if p.z != 0 { continue }
+        let x = p.x*pitch
+        let y = p.y*pitch
+        let h = 1i64
+        while cells.contains(point(p.x,p.y,h)) { h += 1 }
+        boxes.push(brick(x,y,0,w,d,h*rise-2*inset.z))
+        for right in [true,false] {
+            let dx = if right { 1i64 } else { 0i64 }
+            let dy = 1-dx
+            let shared = 0i64
+            while shared<h && cells.contains(point(p.x+dx,p.y+dy,shared)) { shared += 1 }
+            if shared==0 { continue }
+            let z = shared*rise-2*inset.z
+            if right && w<pitch { boxes.push(brick(x+w,y,0,pitch-w,d,z)) }
+            if !right && d<pitch { boxes.push(brick(x,y+d,0,w,pitch-d,z)) }
+        }
+        if w<pitch && d<pitch {
+            let common = 0i64
+            while common<h && cells.contains(point(p.x+1,p.y,common))
+                && cells.contains(point(p.x,p.y+1,common)) && cells.contains(point(p.x+1,p.y+1,common)) {
+                common += 1
+            }
+            if common>0 { boxes.push(brick(x+w,y+d,0,pitch-w,pitch-d,common*rise-2*inset.z)) }
+        }
+    }
+    part(name,0,0,boxes,[])
+}
+
+fn form_pent_answer(crown: bool) -> Vec<str> {
+    if crown {
+        ["L...ZZ...Y", "LF..VZ..YY", "LFFFVZZPPY", "LLFXVVVPPY",
+         ".WXXXNNNP.", ".WWXNNTUU.", "..WWTTTU..", ".IIIIITUU."]
+    } else {
+        [".....YF.....", "...ZYYFFF...", ".ZZZIYTFXWW.", "UZUVIYTXXXWW",
+         "UUUVITTTXPPW", ".VVVILLNPPP.", "....ILNN....", ".....LN.....", ".....LN....."]
+    }
+}
+
+fn form_pent_cells(rows: Vec<str>, mark: str) -> Vec<Vertex> {
+    let cells: Vec<Vertex> = []
+    for y in 0..rows.len() {
+        for x in 0..rows[y].len() {
+            if rows[y].byte(x) == mark.byte(0) {
+                cells.push(point(x.to_i64(),(rows.len()-1-y).to_i64(),0))
+            }
+        }
+    }
+    cells
+}
+
+// For each letter find one rigid planar motion of the actual tray piece
+// onto the five labelled cells. Flipping about X is legal for flat tiles.
+fn form_pent_fits(board: Vec<str>, answer: Vec<str>) -> bool {
+    if board.len()!=answer.len() { return false }
+    for y in 0..board.len() {
+        if board[y].len()!=answer[y].len() { return false }
+        for x in 0..board[y].len() {
+            if (board[y].byte(x)=='#') != (answer[y].byte(x)!='.') { return false }
+        }
+    }
+    let shapes = form_pentominoes()
+    for i in 0..shapes.len() {
+        let wanted = form_pent_cells(answer,FORM_PENT_NAMES[i..i+1])
+        let shape = form_pent_cells(shapes[i],"#")
+        if wanted.len()!=5 || shape.len()!=5 { return false }
+        let matched = false
+        for r in 0..8u64 {
+            let first = form_turn(shape[0],r)
+            for at in wanted {
+                let delta_v = point(at.x-first.x,at.y-first.y,0)
+                let ok = for p in shape {
+                    if !wanted.contains(form_move(p,r,delta_v)) { break false }
+                } else { true }
+                if ok { matched = true; break }
+            }
+            if matched { break }
+        }
+        if !matched { return false }
+    }
+    form_pent_cells(board,"#").len()==5*shapes.len()
+}
+
+fn form_pent(crown: bool) -> Edition {
+    let board = form_pent_board(crown)
+    let answer = form_pent_answer(crown)
+    assert form_pent_fits(board,answer)
+    let frame: Vec<Brick> = []
+    let well: Vec<Brick> = []
+    let pitch = 1200i64
+    // A full run shares one floor cut, so the mesh only splits at the rim.
+    for r in 0..board.len() {
+        let y = pitch*(board.len()-1-r).to_i64()
+        let col = 0u64
+        while col<board[r].len() {
+            if board[r].byte(col)!='#' { col += 1; continue }
+            let start = col
+            while col<board[r].len() && board[r].byte(col)=='#' { col += 1 }
+            let x = pitch*start.to_i64()
+            let span = pitch*(col-start).to_i64()
+            frame.push(brick(x-240,y-240,0,span+480,pitch+480,540))
+            well.push(brick(x-10,y-10,200,span+20,pitch+20,340))
+        }
+    }
+    let pieces: Vec<Part> = [part("Frame",0,0,frame,well)]
+    let shapes = form_pentominoes()
+    for i in 0..shapes.len() {
+        pieces.push(form_block(FORM_PENT_NAMES[i..i+1].clone(),form_pent_cells(shapes[i],"#"),pitch,640,point(20,20,0)))
+    }
+    let w = board[0].len().to_i64()*pitch
+    let d = board.len().to_i64()*pitch
+    let x = 12800-w/2
+    let y = 12800-d/2
+    let scene: Vec<Part> = [placed(pieces[0],x-240,y-240,0)]
+    // One cross is already in the well. Other pieces fan out around the rim.
+    let cross_x = if crown { 1i64 } else { 7i64 }
+    let cross_y = if crown { 2i64 } else { 4i64 }
+    let spots = [
+        point(1600,y-3000,0),point(7900,y-3000,0),point(13000,y-3000,0),point(18100,y-3000,0),
+        point(x-4300,8800,0),point(x-4300,13200,0),point(x+cross_x*pitch+20,y+cross_y*pitch+20,200),
+        point(x+w+700,11000,0),point(4500,y+d+650,0),point(8800,y+d+650,0),
+        point(13100,y+d+650,0),point(17400,y+d+650,0)
+    ]
+    for i in 0..spots.len() {
+        let p = spots[i]
+        scene.push(placed(pieces[i+1],p.x,p.y,p.z))
+    }
+    Edition {
+        slug: if crown { "high-court" } else { "manta-ray" }
+        title: if crown { "High Court" } else { "Manta Ray" }
+        family: "Pentomino trays"
+        source: "Wolfram MathWorld · Pentomino"
+        url: "https://mathworld.wolfram.com/Pentomino.html"
+        goal: "Fill the outline with all twelve five-square pieces. Leave no gaps or overlaps."
+        setup: if crown { "Empty the tray and point the crown tips away from you. Turn or flip any tile." }
+            else { "Empty the tray and point the ray’s tail toward you. Turn or flip any tile." }
+        hint: if crown { "Lay the straight bar along the foot. The U cups the right edge." }
+            else { "Send the long leg of the L down the left side of the tail." }
+        solution: "Match tiles to the three rows below the tray, left to right.\nI L N Y   /   F T X Z   /   V W U P\n\n${std.text.join(answer, "\n")}"
+        parts: form_plate(pieces,[1,4,4,4])
+        scene: move scene
+    }
+}
+
+@derive(Copy)
+struct FormDrop { piece: u64, turn: u64, offset: Vertex }
+
+fn form_drop(piece: u64, turn: u64, x: i64, y: i64, z: i64) -> FormDrop {
+    FormDrop { piece,turn,offset:point(x,y,z) }
+}
+
+fn form_soma_order(keep: bool) -> Vec<FormDrop> {
+    if keep {
+        [form_drop(0,1,3,0,0), form_drop(1,9,0,1,0), form_drop(4,0,1,1,0),
+         form_drop(5,3,3,1,0), form_drop(6,16,0,0,0), form_drop(2,9,4,1,0), form_drop(3,8,2,2,0)]
+    } else {
+        [form_drop(0,0,0,1,0), form_drop(2,20,2,2,1), form_drop(5,2,1,1,0),
+         form_drop(1,0,0,1,1), form_drop(4,1,2,0,1), form_drop(6,1,2,1,2), form_drop(3,10,1,1,2)]
+    }
+}
+
+// Replay in gravity order. The growing solid must fill every column from
+// the floor up, so a later drop cannot thread through an earlier piece.
+fn form_soma_replay(target_rows: Vec<str>, order: Vec<FormDrop>) -> str {
+    let shapes = form_soma_blocks()
+    let target_cells = form_cells(target_rows)
+    let owner: Map<Vertex,u64> = Map.new()
+    let names: Vec<str> = []
+    let layers = 0i64
+    for step in order {
+        let i = step.piece
+        if i>=shapes.len() || names.contains(letter(i)) || step.turn>=24 { return "" }
+        names.push(letter(i))
+        for c in form_cells(shapes[i]) {
+            let p = form_move(c,step.turn,step.offset)
+            if !target_cells.contains(p) || owner.contains(p) { return "" }
+            owner.insert(p,i)
+            layers = std.num.max(layers,p.z+1)
+        }
+        for p in target_cells {
+            if owner.contains(p) && p.z>0 && !owner.contains(point(p.x,p.y,p.z-1)) { return "" }
+        }
+    }
+    if names.len()!=shapes.len() || owner.len()!=target_cells.len() { return "" }
+    let key = "Lower the pieces in this order.\n${std.text.join(names, " → ")}\nLook down from the same side for each layer."
+    for z in 0..layers {
+        key.push("\n\nLayer ${z+1}")
+        for r in 0..target_rows.len() {
+            key.push("\n")
+            for x in 0..target_rows[r].len() {
+                let p = point(x.to_i64(),(target_rows.len()-1-r).to_i64(),z)
+                if owner.lookup(p) is .Some(i) { key.push(letter(i)) } else { key.push(".") }
+            }
+        }
+    }
+    key
+}
+
+fn form_soma(keep: bool) -> Edition {
+    let goal = form_soma_goal(keep)
+    let order = form_soma_order(keep)
+    let solution = form_soma_replay(goal,order)
+    assert !solution.is_empty()
+    let pitch = 1600i64
+    let w = goal[0].len().to_i64()*pitch
+    let d = goal.len().to_i64()*pitch
+    let cuts: Vec<Brick> = [brick(230,230,240,w+60,d+60,260)]
+    // A group of engraved strokes under every tower encodes its target.
+    for p in form_cells(goal) {
+        cuts.push(brick(500+pitch*p.x+240*p.z,800+pitch*p.y,140,140,520,100))
+    }
+    let pieces: Vec<Part> = [part("Plinth",0,0,[brick(0,0,0,w+520,d+520,500)],cuts)]
+    let shapes = form_soma_blocks()
+    for i in 0..shapes.len() {
+        // Keep the vertical pitch exact in the finished sculpture. The other
+        // two axes have 0.4 mm total clearance even for pieces stood on end.
+        let inset = point(20,20,20)
+        for step in order {
+            if step.piece!=i { continue }
+            if form_turn(point(1,0,0),step.turn).z!=0 { inset.x = 0 }
+            if form_turn(point(0,1,0),step.turn).z!=0 { inset.y = 0 }
+            if form_turn(point(0,0,1),step.turn).z!=0 { inset.z = 0 }
+        }
+        pieces.push(form_block(letter(i),form_cells(shapes[i]),pitch,pitch,inset))
+    }
+    let scene: Vec<Part> = [placed(pieces[0],12800-w/2-260,9000,0)]
+    let spots = [
+        point(12800-w/2+20,10860,240), point(5100,15100,0), point(10600,15100,0),
+        point(16100,15100,0), point(6800,5000,0),point(11100,5000,0),point(15400,5000,0)
+    ]
+    for i in 0..spots.len() {
+        let p = spots[i]
+        scene.push(placed(pieces[i+1],p.x,p.y,p.z))
+    }
+    Edition {
+        slug: if keep { "sea-keep" } else { "weather-vane" }
+        title: if keep { "Sea Keep" } else { "Weather Vane" }
+        family: "Soma sculptures"
+        source: "Wolfram MathWorld · Soma Cube"
+        url: "https://mathworld.wolfram.com/SomaCube.html"
+        goal: "Build a solid sculpture from all seven blocks. Each group of grooves gives the exact height above it in cubes."
+        setup: "Turn or tip the blocks. The three rows run from back to front.\n${std.text.join(goal," / ")}"
+        hint: if keep { "Stand the long L at the left end. Its short foot points toward you." }
+            else { "The zigzag reaches the summit. Save it for last." }
+        solution: "Below the base, read A B C D then E F G from left to right. The two twists F and G are mirror images.\n$solution"
+        parts: form_plate(pieces,[1,4,3])
+        scene: move scene
+    }
+}
+
+test "forms trays match the five-square tiles and respect their rims" {
+    for crown in [true,false] {
+        let answer = form_pent_answer(crown)
+        let board = form_pent_board(crown)
+        assert form_pent_fits(board,answer)
+        answer[0] = if crown { "Y...ZZ...L" } else { ".....FY....." }
+        assert !form_pent_fits(board,answer)
+        answer[0] = answer[1].clone()
+        assert !form_pent_fits(board,answer)
+    }
+}
+
+test "forms Soma keeps handedness and supports every drop" {
+    for keep in [true,false] {
+        let order = form_soma_order(keep)
+        let goal = form_soma_goal(keep)
+        assert !form_soma_replay(goal,order).is_empty()
+        assert form_soma_replay(goal,[order[order.len()-1-i] for i in 0..order.len()]).is_empty()
+        for step in mut order {
+            if step.piece>=5 { step.piece = 11-step.piece }
+        }
+        assert form_soma_replay(goal,order).is_empty()
+    }
+}
+
+// Five-by-five perforated tiers sit in shallow square locating rims.
+// Numbers index the blind cells in print orientation, starting at back left.
+fn form_blinds(sun: bool) -> Vec<Vec<u64>> {
+    if sun {
+        [[0,6,19], [0,1,19], [9,18,0], [19,6,1], [1,20], [21,8]]
+    } else {
+        [[1,7,10,19], [14,23,7], [21,9,2], [21,7,19], [22,11,15]]
+    }
+}
+
+fn form_occlusion(tier: Vec<u64>, turns: u64) -> u64 {
+    let mask = 0u64
+    for index in tier {
+        let i = index
+        for _ in 0..turns { i = 5*(i%5)+4-i/5 }
+        mask |= 1u64<<i
+    }
+    mask
+}
+
+fn form_light(sun: bool) -> u64 {
+    let mask = 0u64
+    for i in 0..25u64 {
+        let x = i%5
+        let y = i/5
+        let lit = if sun { x==2 || y==2 } else { x==y || x+y==4 }
+        if lit { mask |= 1u64<<i }
+    }
+    mask
+}
+
+const FORM_WINDOWS: u64 = (1u64<<25)-1
+
+fn form_align(tiers: Vec<Vec<u64>>, light: u64, wanted: u64, mut solution: Vec<u64>) -> bool {
+    let i = solution.len()
+    if i==tiers.len() { return light==wanted }
+    // Both targets have fourfold symmetry, so keep the bottom notch north.
+    let choices = if i==0 { 1u64 } else { 4u64 }
+    for turn in 0..choices {
+        let after = light & ~form_occlusion(tiers[i],turn)
+        if after & wanted != wanted { continue }
+        solution.push(turn)
+        if form_align(tiers,after,wanted,mut solution) { return true }
+        let _ = solution.pop() ?? 0
+    }
+    false
+}
+
+fn form_tier(index: u64, size: i64, blind: Vec<u64>) -> Part {
+    let solid: Vec<Brick> = [brick(0,0,0,size,size,600)]
+    let cuts: Vec<Brick> = [brick(size/2-320,size-220,460,640,220,140)]
+    if size>4500 {
+        // 5 mm ledges. The upper tier has 0.3 mm play on every side.
+        solid.push(brick(310,310,600,size-620,size-620,160))
+        cuts.push(brick(470,470,600,size-940,size-940,160))
+    }
+    for i in 0..25u64 {
+        if blind.contains(i) { continue }
+        let x = size/2+700*((i%5).to_i64()-2)
+        let y = size/2+700*(2-(i/5).to_i64())
+        cuts.push(brick(x-240,y-240,0,480,480,600))
+    }
+    part("Tier ${index+1}",0,0,solid,cuts)
+}
+
+fn form_pyramid(sun: bool) -> Edition {
+    let tiers = form_blinds(sun)
+    let solution: Vec<u64> = []
+    assert form_align(tiers,FORM_WINDOWS,form_light(sun),mut solution)
+    let directions = ["back","right","front","left"]
+    let key = std.text.join([directions[i].clone() for i in solution]," → ")
+    let pieces: Vec<Part> = []
+    let scene: Vec<Part> = []
+    for i in 0..tiers.len() {
+        let size = 4500+1000*(tiers.len()-1-i).to_i64()
+        let p = form_tier(i,size,tiers[i])
+        scene.push(placed(p,12800-size/2,12800-size/2,600*i.to_i64()))
+        pieces.push(move p)
+    }
+    let pattern = if sun { "the middle row and middle column (+)" } else { "the two diagonals (X)" }
+    Edition {
+        slug: if sun { "solar-temple" } else { "star-vault" }
+        title: if sun { "Solar Temple" } else { "Star Vault" }
+        family: "Light pyramids"
+        source: "William & Ricca · Thrufour"
+        url: "https://www.williamandricca.co.uk/about-1-2"
+        goal: "Build a step pyramid with exactly nine open shafts. Light must pass through $pattern and nowhere else."
+        setup: "Stack wide to narrow, notched faces up. Rotate tiers in quarter turns. Sight straight down each shaft against a bright surface."
+        hint: "There are just sixteen solid squares in the whole stack. If two cover the same shaft, a stray window will stay open."
+        solution: "Seen from above, point each notch in this direction, starting with the widest tier.\n$key"
+        parts: form_plate(pieces,if sun { [2,3,1] } else { [2,3] })
+        scene: move scene
+    }
+}
+
+test "forms pyramid openings follow the physical quarter turns" {
+    for sun in [true,false] {
+        let tiers = form_blinds(sun)
+        let open = FORM_WINDOWS
+        for t in tiers { open &= ~form_occlusion(t,0) }
+        assert open!=form_light(sun)
+        let solution: Vec<u64> = []
+        assert form_align(tiers,FORM_WINDOWS,form_light(sun),mut solution)
+        // Trace a ray backwards from the table through each local grid.
+        for i in 0..25u64 {
+            let light = true
+            for j in 0..tiers.len() {
+                let slot = i
+                for _ in 0..solution[j] { slot = (4-slot%5)*5 + slot/5 }
+                if tiers[j].contains(slot) { light = false }
+            }
+            assert light == ((form_light(sun)>>i)&1==1)
+        }
+    }
+}
+
+// The two walls are orthographic targets. Each building is a rigid pair
+// of adjacent columns. A low ceiling on either wall rules out a tall end.
+struct FormSky {
+    back: Vec<i64>
+    left: Vec<i64>
+    twins: Vec<str>
+    answer: Vec<str>
+}
+
+fn form_skyline(wide: bool) -> FormSky {
+    if wide {
+        FormSky {
+            back: [5,3,2,6,4]
+            left: [3,4,6,5]
+            twins: ["35","12","14","45","23","26","24","34","13","22"]
+            answer: ["A5A3B2C1C4","D5E3B1F6F2","D4E2G2G4H4","I1I3J2J2H3"]
+        }
+    } else {
+        FormSky {
+            back: [4,3,5,3]
+            left: [3,5,4]
+            twins: ["24","25","13","14","23","12"]
+            answer: ["A4A2B2C1","D4E2B5C3","D1E3F2F1"]
+        }
+    }
+}
+
+fn form_sky_key(s: FormSky) -> str {
+    let w = s.back.len()
+    let d = s.left.len()
+    if s.answer.len()!=d || 2*s.twins.len()!=w*d { return "" }
+    let back = Vec.filled<i64>(w,0)
+    let left = Vec.filled<i64>(d,0)
+    let columns = Vec.filled<Vec<Vertex>>(s.twins.len(),[])
+    let key = "Label the pairs A onward in print order, left to right from the back row. Each digit gives the height at that spot.\n"
+    for r in 0..d {
+        if s.answer[r].len()!=2*w { return "" }
+        let row: Vec<str> = []
+        for x in 0..w {
+            let cell = s.answer[r][2*x..2*x+2]
+            let i = cell.byte(0).to_i64()-65
+            if i<0 || i>=s.twins.len().to_i64() { return "" }
+            let h = cell.byte(1).to_i64()-48
+            let y = d-r-1
+            columns[i.to_u64()].push(point(x.to_i64(),y.to_i64(),h))
+            back[x] = std.num.max(back[x],h)
+            left[y] = std.num.max(left[y],h)
+            row.push(cell.clone())
+        }
+        key.push("\n${std.text.join(row," ")}")
+    }
+    if back!=s.back || left!=s.left { return "" }
+    for i in 0..columns.len() {
+        if columns[i].len()!=2 { return "" }
+        let a = columns[i][0]
+        let b = columns[i][1]
+        let dx = b.x-a.x
+        let dy = b.y-a.y
+        if dx*dx+dy*dy!=1 { return "" }
+        let pair = "${std.num.min(a.z,b.z)}${std.num.max(a.z,b.z)}"
+        if pair!=s.twins[i] { return "" }
+    }
+    key
+}
+
+fn form_shadows(wide: bool) -> Edition {
+    let s = form_skyline(wide)
+    let solution = form_sky_key(s)
+    assert !solution.is_empty()
+    let pitch = 1600i64
+    let rise = 1000i64
+    let w = pitch*s.back.len().to_i64()
+    let d = pitch*s.left.len().to_i64()
+    let frame: Vec<Brick> = [
+        brick(0,0,0,w+660,d+660,240),
+        brick(0,0,240,w+660,300,220),brick(w+360,300,240,300,d+360,220)
+    ]
+    for i in 0..s.back.len() {
+        frame.push(brick(330+pitch*i.to_i64(),d+360,240,pitch,300,s.back[i]*rise))
+    }
+    for i in 0..s.left.len() {
+        frame.push(brick(0,330+pitch*i.to_i64(),240,300,pitch,s.left[i]*rise))
+    }
+    let frame_part = part("Skyline",0,0,frame,[])
+    let scene: Vec<Part> = [placed(frame_part,7000,7000,0)]
+    let pieces: Vec<Part> = [move frame_part]
+    for i in 0..s.twins.len() {
+        let pair = s.twins[i]
+        let upright = i>=8
+        let rows: Vec<str> = if upright { [pair[0..1].clone(),pair[1..2].clone()] } else { [pair.clone()] }
+        let p = form_block(letter(i),form_cells(rows),pitch,rise,point(20,20,0))
+        // A complete city with the wrong skyline is the starting position.
+        let x = if upright { 4u64 } else { 2*(i%2) }
+        let y = if upright { 2*(i-8) } else { i/2 }
+        scene.push(placed(p,7350+x.to_i64()*pitch,7350+y.to_i64()*pitch,240))
+        pieces.push(move p)
+    }
+    Edition {
+        slug: if wide { "grand-harbor" } else { "clock-square" }
+        title: if wide { "Grand Harbor" } else { "Clock Square" }
+        family: "Skyline blocks"
+        source: "Kodo Kids · Big Shadows"
+        url: "https://kodokids.com/collections/science-and-discovery/products/big-shadows-puzzle-set"
+        goal: "Fill the floor. From the front, the tallest roof in each column must match the back wall exactly. Match the left wall from the right, too."
+        setup: "Keep the walls at the back and left. Stand each pair on its broad base. Turn it on the floor without tipping or stacking. Sight level from a distance."
+        hint: if wide { "The six-storey tower belongs one step in from the back and one in from the right." }
+            else { "The tallest tower can only stand in the middle row, third spot from the left." }
+        solution
+        parts: form_plate(pieces,if wide { [1,4,4,2] } else { [1,3,3] })
+        scene: move scene
+    }
+}
+
+test "forms skylines require both views and keep the paired towers together" {
+    for wide in [false,true] {
+        let s = form_skyline(wide)
+        assert !form_sky_key(s).is_empty()
+        s.left[0] += 1
+        assert form_sky_key(s).is_empty()
+        s.left[0] -= 1
+        s.back[0] += 1
+        assert form_sky_key(s).is_empty()
+        s.back[0] -= 1
+        s.twins[0] = "11"
+        assert form_sky_key(s).is_empty()
+    }
+}
+
+// Values run around the four walls (front, right, back, left), then top
+// and bottom. Three opposite pairs belong to one rigid die.
+fn form_dice(tall: bool) -> Vec<Vec<u64>> {
+    if tall {
+        [[1,5,4,1,2,1], [2,5,5,3,4,1], [2,4,2,3,3,2], [3,3,1,5,1,4], [5,4,3,4,3,4]]
+    } else {
+        [[1,1,3,4,2,1], [2,4,4,2,3,3], [1,3,2,3,2,4], [4,4,3,2,1,4]]
+    }
+}
+
+fn form_normals() -> Vec<Vertex> {
+    [point(0,-1,0),point(1,0,0),point(0,1,0),point(-1,0,0),point(0,0,1),point(0,0,-1)]
+}
+
+const FORM_DIE: i64 = 2400
+
+fn form_die(name: str, values: Vec<u64>) -> Part {
+    let cuts: Vec<Brick> = []
+    let axes = form_normals()
+    for face in 0..axes.len() {
+        let n = axes[face]
+        let pips = values[face]
+        assert pips>0 && pips<=5
+        // On the bed-facing side the only bridges span one 3 mm pip.
+        for spot in 0..5u64 {
+            if spot==0 && pips%2==0 { continue }
+            if spot>0 && spot>pips-pips%2 { continue }
+            let u = if spot==0 { 1050i64 } else if spot%2==1 { 490i64 } else { 1610i64 }
+            let v = if spot==0 { 1050i64 } else if spot==1 || spot==4 { 490i64 } else { 1610i64 }
+            if n.x!=0 { cuts.push(brick(if n.x<0 { 0 } else { FORM_DIE-120 },u,v,120,300,300)) }
+            if n.y!=0 { cuts.push(brick(u,if n.y<0 { 0 } else { FORM_DIE-120 },v,300,120,300)) }
+            if n.z!=0 { cuts.push(brick(u,v,if n.z<0 { 0 } else { FORM_DIE-120 },300,300,120)) }
+        }
+    }
+    part(name,0,0,[brick(0,0,0,FORM_DIE,FORM_DIE,FORM_DIE)],cuts)
+}
+
+fn form_die_views(values: Vec<u64>) -> Vec<Vec<u64>> {
+    let normals = form_normals()
+    let views: Vec<Vec<u64>> = []
+    for turn in 0..24u64 {
+        let sides = Vec.filled<u64>(4,0)
+        for face in 0..normals.len() {
+            let n = form_turn(normals[face],turn)
+            for side in 0..4u64 {
+                if n==normals[side] { sides[side] = values[face] }
+            }
+        }
+        if !views.contains(sides) { views.push(move sides) }
+    }
+    views
+}
+
+fn form_stack(options: Vec<Vec<Vec<u64>>>, used: u64, mut answer: Vec<Vec<u64>>) -> bool {
+    if answer.len()==options.len() { return true }
+    for view in options[answer.len()] {
+        let mask = 0u64
+        for side in 0..4u64 { mask |= 1u64<<(6*side+view[side]) }
+        if mask&used!=0 { continue }
+        answer.push(view.clone())
+        if form_stack(options,used|mask,mut answer) { return true }
+        let _ = answer.pop() ?? return false
+    }
+    false
+}
+
+fn form_tower(tall: bool) -> Edition {
+    let dice = form_dice(tall)
+    let answer: Vec<Vec<u64>> = []
+    assert form_stack([form_die_views(die) for die in dice],0,mut answer)
+    let key = "Identify each cube by its six counts sorted low to high. Build from the bottom up. Read the four counts after the arrow as front, right, back, left.\n"
+    let pieces: Vec<Part> = []
+    let scene: Vec<Part> = []
+    for i in 0..dice.len() {
+        let values = dice[i].clone()
+        values.sort()
+        let id = std.text.join(["$n" for n in values],"")
+        let walls = std.text.join(["$n" for n in answer[i]],"  ")
+        key.push("\n$id → $walls")
+        let p = form_die(letter(i),dice[i])
+        scene.push(placed(p,11600,11600,FORM_DIE*i.to_i64()))
+        pieces.push(move p)
+    }
+    let count = dice.len()
+    Edition {
+        slug: if tall { "fifth-floor" } else { "four-winds" }
+        title: if tall { "Fifth Floor" } else { "Four Winds" }
+        family: "Pip towers"
+        source: "Jaap’s Puzzle Page · Instant Insanity"
+        url: "https://www.jaapsch.net/puzzles/insanity.htm"
+        goal: "Build one tower. Each of its four sides must show every count from 1 through $count exactly once."
+        setup: "Stack the cubes squarely in any order. Turn or tip each one freely. Ignore the faces pointing up or down."
+        hint: "Match opposite walls together. Every cube gives you three opposite pairs, and one pair must be hidden vertically."
+        solution: move key
+        parts: form_plate(pieces,[count])
+        scene: move scene
+    }
+}
+
+test "forms towers use every pip count on each wall and recess all six faces" {
+    for tall in [false,true] {
+        let dice = form_dice(tall)
+        let answer: Vec<Vec<u64>> = []
+        assert form_stack([form_die_views(die) for die in dice],0,mut answer)
+        for i in 0..dice.len() {
+            let volume = FORM_DIE*FORM_DIE*FORM_DIE
+            for n in dice[i] { volume -= n.to_i64()*300*300*120 }
+            assert volume==form_die(letter(i),dice[i]).volume
+        }
+        for side in 0..4u64 {
+            let seen: Vec<u64> = []
+            for row in answer { seen.push(row[side]) }
+            seen.sort()
+            assert seen==[i+1 for i in 0..dice.len()]
+        }
+    }
+}
+
+pub fn forms_editions() -> Vec<Edition> {
+    [
+        form_pent(true),form_pent(false),
+        form_soma(true),form_soma(false),
+        form_pyramid(false),form_pyramid(true),
+        form_shadows(false),form_shadows(true),
+        form_tower(false),form_tower(true)
+    ]
+}
+
+test "forms gallery and A1 plate contain the same ordered solids for all ten editions" {
+    let all = forms_editions()
+    assert all.len()==10
+    let slugs_used: Set<str> = Set.new()
+    let families: Set<str> = Set.new()
+    for i in 0..all.len() {
+        let e = all[i]
+        assert slugs_used.insert(e.slug.clone())
+        if i%2==0 { assert families.insert(e.family.clone()) }
+        else { assert e.family==all[i-1].family }
+        assert valid_plate(e.parts)
+        assert e.scene.len()==e.parts.len()
+        for j in 0..e.parts.len() {
+            let p = e.parts[j]
+            let q = e.scene[j]
+            let origin = bounds(q.faces).low
+            assert p.name==q.name && p.volume==q.volume
+            assert placed(p,origin.x,origin.y,origin.z).faces==q.faces
+        }
+    }
+}

@@ -1,0 +1,67 @@
+namespace press
+
+/// A variant pairs the physical plate with a playable scene in the same units.
+/// All descriptions are plain text and rendered as escaped HTML.
+pub struct Edition {
+    slug: str
+    title: str
+    family: str
+    group: str = "original"
+    source: str
+    url: str
+    goal: str
+    setup: str
+    hint: str
+    solution: str
+    parts: Vec<Part>
+    scene: Vec<Part>
+}
+
+pub fn placed(p: Part, x: i64, y: i64, z: i64) -> Part {
+    let origin = bounds(p.faces).low
+    let delta_v = point(x-origin.x,y-origin.y,z-origin.z)
+    let copy = p.clone()
+    for face in mut copy.faces {
+        face.a = shifted_v(face.a,delta_v)
+        face.b = shifted_v(face.b,delta_v)
+        face.c = shifted_v(face.c,delta_v)
+    }
+    copy
+}
+
+fn shifted_v(v: Vertex, by: Vertex) -> Vertex {
+    point(v.x+by.x,v.y+by.y,v.z+by.z)
+}
+
+fn add_group(mut all: Vec<Edition>, group: str, puzzles: Vec<Edition>) {
+    for e in puzzles {
+        let next = e.clone()
+        next.group = group.clone()
+        all.push(move next)
+    }
+}
+
+pub fn editions(w: Witness) -> Vec<Edition> {
+    let all = originals(w)
+    add_group(mut all,"move",motion_editions())
+    add_group(mut all,"logic",reason_editions())
+    add_group(mut all,"build",forms_editions())
+    add_group(mut all,"path",routes_editions())
+    all
+}
+
+pub fn gallery_render(args: Vec<str>) -> u8
+    needs { std.sys.Fs, std.sys.Stdio } fails { image.Error, std.sys.IoError } {
+    let all = editions(solve(patterns()))
+    let done: u64 = 0
+    for i in 0..all.len() {
+        let e = all[i]
+        if args.len()>1 && !args.contains(e.slug) { continue }
+        render_view(e.slug,e.scene,i,false)?
+        render_pla(e,i)?
+        render_view(e.slug,e.parts,i,true)?
+        std.sys.Stdio.write_out("Rendered ${e.slug}\n")?
+        done += 1
+    }
+    if done==0 || (args.len()>1 && done+1!=args.len()) { 2 } else { 0 }
+}

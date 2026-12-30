@@ -1,6 +1,8 @@
-# At the puzzle table
+# At the puzzle table · the original four
 
-[Phone guide](https://www.huugs.com/puzzle-press/) · [Solutions with spoilers](solutions.md)
+[Phone guide](https://puzzles.huugs.org/) · [Solutions with spoilers](solutions.md)
+
+Open a puzzle in the [full gallery](https://puzzles.huugs.org/) for the 40 additional challenges. Each has its own setup, hint and solution.
 
 A single spool is enough. The colors and letters in the diagrams are keys, not markings on the print.
 

@@ -1,0 +1,132 @@
+namespace press
+
+// Transform each local axis into the assembled model. Reflections would
+// reverse winding, so use a right-handed basis even for reversed bars.
+fn model_axis(v: Vertex, a: Vertex, b: Vertex, c: Vertex) -> Vertex {
+    point(v.x*a.x+v.y*b.x+v.z*c.x,v.x*a.y+v.y*b.y+v.z*c.y,v.x*a.z+v.y*b.z+v.z*c.z)
+}
+
+fn perpendicular(a: Vertex,b: Vertex) -> Vertex {
+    point(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
+}
+
+fn reorient(p: Part,a: Vertex,b: Vertex) -> Part {
+    let c = perpendicular(a,b)
+    let out = p.clone()
+    for f in mut out.faces {
+        f.a = model_axis(f.a,a,b,c)
+        f.b = model_axis(f.b,a,b,c)
+        f.c = model_axis(f.c,a,b,c)
+    }
+    out
+}
+
+fn display_weave(parts: Vec<Part>, codes: Vec<u64>) -> Vec<Part> {
+    let result: Vec<Part> = []
+    let n = codes.len()/2
+    for k in 0..codes.len() {
+        let p = parts[codes[k]/2]
+        let dir = if codes[k]%2==0 { 1i64 } else { -1i64 }
+        let offset = 950+(k%n).to_i64()*1900
+        if k<n {
+            let bar = reorient(p,point(dir,0,0),point(0,0,1))
+            result.push(placed(bar,0,950+(n-1-k).to_i64()*1900,0))
+        } else {
+            let bar = reorient(p,point(0,-dir,0),point(0,0,-1))
+            result.push(placed(bar,offset,0,0))
+        }
+    }
+    result
+}
+
+fn display_heart(w: Witness) -> Vec<Part> {
+    let pieces: Vec<Part> = [placed(heart_tray(),0,0,0)]
+    let cells = target(false)
+    for i in 0..w.heart.len() {
+        let rows: Vec<str> = []
+        for y in 0..6i64 {
+            let row = ""
+            for x in 0..7i64 {
+                let bit = bit_for(cells,Cell {x,y})
+                row.push(if w.heart[i]&bit!=0 { "#" } else { "." })
+            }
+            rows.push(row)
+        }
+        pieces.push(part(letter(i),240,240,tile_shape(rows),[]))
+    }
+    pieces
+}
+
+fn display_traffic(parts: Vec<Part>) -> Vec<Part> {
+    let result: Vec<Part> = [placed(parts[0],0,0,0)]
+    let fleet = cars()
+    let pos = start_positions()
+    for i in 0..fleet.len() {
+        let c = fleet[i]
+        let x = if c.horizontal { pos[i] } else { c.lane }
+        let y = if c.horizontal { 5-c.lane } else { 6-pos[i]-c.size }
+        let p = if c.horizontal { parts[i+1].clone() }
+            else { reorient(parts[i+1],point(0,1,0),point(-1,0,0)) }
+        result.push(placed(p,335+1780*x.to_i64(),335+1780*y.to_i64(),240))
+    }
+    result
+}
+
+fn bead_at(index: u64) -> Vertex {
+    let p = cube_cell(index)
+    point(p.x,2-p.y,p.z)
+}
+
+fn direction_to(a: Vertex,b: Vertex) -> Vertex { point(b.x-a.x,b.y-a.y,b.z-a.z) }
+
+fn display_fold(w: Witness,parts: Vec<Part>) -> Vec<Part> {
+    let result: Vec<Part> = []
+    for i in 0..w.snake.len() {
+        let p = bead_at(w.snake[i])
+        let axis = if i==0 { direction_to(bead_at(w.snake[1]),p) } else { direction_to(bead_at(w.snake[i-1]),p) }
+        let arm = if CORD.byte(i)=='L' { direction_to(p,bead_at(w.snake[i+1])) }
+            else if axis.x==0 { point(1,0,0) } else { point(0,1,0) }
+        let q = reorient(parts[i],arm,perpendicular(axis,arm))
+        result.push(placed(q,p.x*1410,p.y*1410,p.z*1410))
+    }
+    result
+}
+
+pub fn originals(w: Witness) -> Vec<Edition> {
+    let bars = plate("loom")
+    let fleet = plate("sidetrack")
+    let beads = plate("switchback")
+    let keys = plate("fit-key")
+    [
+        Edition { slug: "loom", title: "Loom", family: "Notched lattice",
+            goal: "Weave six bars into a level square. All nine joints have to close at once.",
+            setup: "Label A and B at the front of the plate, C and D in the middle and E and F at the back, left to right. Set three bars slots up and lay the others across them slots down.",
+            hint: "The thicknesses under two facing notches must add up to 17 mm. Try reversing a bar.",
+            solution: "Read the gold rows left to right, starting at the back. Read mint columns back to front, starting at the left. Turn columns slot-side down along their long axes.",
+            source: "", url: "", scene: display_weave(bars,w.loom), parts: bars },
+        Edition { slug: "duet", title: "Duet", family: "Double packing",
+            goal: "Seven tiles, two shapes. Fill the heart, then tip out the pieces and build a cube.",
+            setup: "Use all seven pieces one layer deep in the tray. Flips are allowed. For the cube, stand tiles on edge too. A is the five-cell P, B the T, C the zigzag, D the long L, E the square, F the short L and G the straight bar.",
+            hint: "Begin the cube with the five-cell P laid flat. Place the long L before the T.",
+            solution: "For the cube, place the pieces in this order. ${std.text.join([letter(i) for i in w.order]," → ")}\nRead the layers from above without turning the cube.",
+            source: "", url: "", scene: display_heart(w), parts: plate("duet") },
+        Edition { slug: "sidetrack", title: "Sidetrack", family: "Sliding blocks",
+            goal: "Clear a jam in fifteen slides. Get the striped block through the right-hand gate.",
+            setup: "Match lengths to the setup diagram. The recessed stripe faces the gate. Each block slides along its long axis only. A continuous slide of any distance is one move. Never lift or turn a block.",
+            hint: "Move E one space left to start. Identical pieces can trade labels before you play.",
+            solution: "Follow one block at a time, then pull A through the gate.",
+            source: "", url: "", scene: display_traffic(fleet), parts: fleet },
+        Edition { slug: "switchback", title: "Switchback", family: "Snake cube",
+            goal: "Turn a strand of 27 beads into a 42 mm cube by twisting the elbows.",
+            setup: "Bring 55 cm of 1 mm elastic and a flexible threader. String the beads from the back row forward, each row left to right. K is a recessed end, S is straight, L has a side exit.\n${std.text.join([CORD[i*9..i*9+9].clone() for i in 0..3u64],"\n")}\nSeat knots in the outward-facing pockets. Leave enough slack to turn each bead. Check that the knots hold.",
+            hint: "A straight bead can only continue the previous run. Find a corner that leaves the first knot exposed.",
+            solution: "Numbers follow the elastic. Read each layer from above in the same orientation.",
+            source: "", url: "", scene: display_fold(w,beads), parts: beads },
+        Edition { slug: "fit-key", title: "Fit Key", family: "Clearance check",
+            goal: "Check the 0.4 mm clearance used at every crossing in Loom before committing to the full puzzle.",
+            setup: "Let the bars cool. Align their slots at right angles and press gently. A 13 mm bar should slide into the 13.4 mm slot and lift out by hand.",
+            hint: "If the bars bind, check the first layer for flare or debris. Avoid forcing the joint.",
+            solution: "The two outside faces should line up. This checks Loom’s joint only.",
+            source: "", url: "", scene: display_weave(keys,[0,2]), parts: keys }
+    ]
+}

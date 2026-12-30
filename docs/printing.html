@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffefa">
+<title>Print guide · Puzzle Press</title>
+<meta name="description" content="Print your first puzzle on a Bambu Lab A1.">
+<meta property="og:title" content="Print guide · Puzzle Press">
+<meta property="og:description" content="Print your first puzzle on a Bambu Lab A1.">
+<meta property="og:image" content="https://puzzles.huugs.org/gallery/fit-key.jpg">
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="fonts/DM-Sans.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="M3 7 12 2l9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10"/></symbol>
+<symbol id="roll" viewBox="0 0 24 24"><circle cx="10" cy="12" r="8"/><circle cx="10" cy="12" r="3"/><path d="M10 4h4a8 8 0 0 1 0 16h-4m5-1 7 2"/></symbol>
+<symbol id="plate" viewBox="0 0 24 24"><path d="m2 14 10-5 10 5-10 5zm0 4 10 5 10-5M7 3v5m5-7v4m5-2v5"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5" stroke-width="3.7"/></symbol>
+</svg>
+<header><nav class="wrap">
+<a class="brand" href="index.html"><img src="mark.svg" alt="" width="36" height="38">Puzzle Press</a>
+<a class="library-link" href="index.html#library">Library</a>
+<a href="printing.html">Print guide</a>
+<a class="repository" href="https://github.com/polynomial/puzzle-press">GitHub <span>↗</span></a>
+<a class="button kit" aria-label="Download the full offline kit as a ZIP" href="https://github.com/polynomial/puzzle-press/releases/latest/download/puzzle-press.zip"><svg><use href="#download"/></svg> Download all</a>
+</nav></header>
+<main class="wrap"><a class="back" href="index.html#library"><svg><use href="#arrow"/></svg> Puzzle library</a>
+<article class="guide"><div><p class="eyebrow">Bambu Lab A1</p><h1>Print guide</h1>
+<p class="goal">One project per plate. Bring a single spool and, for Switchback, some thin elastic.</p></div>
+<div><h2>1. Choose a file</h2>
+<p><b>A1 project</b> includes the parts and printer presets. Use a plain 3MF for separate objects with your own settings or an STL for the whole plate in millimeters. The <a href="https://github.com/polynomial/puzzle-press/releases/latest/download/puzzle-press.zip">offline kit</a> includes all three formats and this guide. Unzip it and open <b>docs/index.html</b>.</p>
+<h2>2. From a phone</h2>
+<p>Bookmark the library or add it to your home screen. Tap the A1 download, save to Files or Downloads and share it with your computer. Open as a project in <a href="https://bambulab.com/en/download/studio">Bambu Studio</a> for the first slice.</p>
+<p>These are GitHub downloads. <a href="https://blog.bambulab.com/makerworld-one-step-printing/">One-step printing in Handy</a> needs a MakerWorld profile. For a repeat cloud print, look under <b>Me → Print History → Print Again</b> in Handy.</p>
+<h2>3. Check the plate</h2>
+<p>Confirm A1, 0.4 mm nozzle, textured PEI and Generic PLA. Keep the 0.20 mm Standard profile, 100% scale and original orientation, with supports and brim off. Color in the gallery is illustrative. Check for extra materials under How to play.</p>
+<p>Choose <b>Slice plate → Preview</b>. Look for separate first-layer outlines, clear slots and openings, and warnings. Check the actual spool and clear the bed before choosing <b>Print plate</b>. Let parts cool before assembly. Keep small parts and cords away from young children.</p>
+<h2>4. Try a joint first</h2>
+<p>Before printing Loom, try <a href="fit-key.html">Fit Key</a>. The 13 mm bars should seat by hand in 13.4 mm slots. Check for first-layer flare if the joint binds.</p>
+<h2>What’s been tested?</h2>
+<p>Blood checks the puzzle solutions, closed meshes and layout. Bambu Studio slices verify the profiles, layer counts and 3MF object counts. Check the <a href="slice-check.txt">slice log</a> for individual estimates. We haven’t physically verified fit, adhesion or cord tension.</p>
+</div></article>
+</main>
+<footer class="wrap"><div><a class="brand" href="index.html"><img src="mark.svg" alt="" width="28" height="30">Puzzle Press</a><p>Modeled, solved and rendered in Blood.</p></div>
+<div><a href="printing.html">Print guide</a><a href="fit-key.html">Fit Key</a><a href="https://github.com/polynomial/puzzle-press">Source ↗</a><a href="slice-check.txt">Slice log</a></div></footer>
+</body></html>

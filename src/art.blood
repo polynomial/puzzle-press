@@ -297,10 +297,10 @@ priv fn art_illustrations(codes: Vec<u64>) needs { std.sys.Fs } fails { std.sys.
     let cover = "<rect width=\"1200\" height=\"424\" rx=\"22\" fill=\"$ART_INK\"/>"
     cover.push("<defs><pattern id=\"dot\" width=\"22\" height=\"22\" patternUnits=\"userSpaceOnUse\"><circle cx=\"2\" cy=\"2\" r=\"1.5\" fill=\"#486275\"/></pattern></defs>")
     cover.push("<rect x=\"525\" y=\"21\" width=\"650\" height=\"380\" fill=\"url(#dot)\"/>")
-    cover.push(art_text(52,56,17,"POLYNOMIAL   /   COLLECTION    01",ART_MINT,"3",800))
+    cover.push(art_text(52,56,17,"POLYNOMIAL   /   BAMBU LAB A1",ART_MINT,"3",800))
     cover.push(art_text(46,180,122,"PUZZLE",ART_CREAM,"-6",900))
     cover.push(art_text(46,290,122,"PRESS",ART_CREAM,"-6",900))
-    cover.push(art_text(54,363,23,"Print four puzzles. Solve five challenges.",ART_MANGO,"0",600))
+    cover.push(art_text(54,363,23,"44 puzzles. One plate at a time.",ART_MANGO,"0",600))
     cover.push(art_draw(heart, 530.0, 45.0, 267.0, 213.0))
     cover.push(art_draw(loom, 798.0, 55.0, 351.0, 309.0))
     cover.push(art_draw(beads, 535.0, 260.0, 300.0, 139.0))

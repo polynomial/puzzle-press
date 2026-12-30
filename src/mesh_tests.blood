@@ -1,7 +1,7 @@
 namespace press
 
 test "all print plates have closed surfaces and bed clearance" {
-    for slug in slugs() { assert valid_plate(plate(slug)) }
+    for e in editions(solve(patterns())) { assert valid_plate(e.parts) }
     assert !valid_plate(plate("unknown"))
 }
 

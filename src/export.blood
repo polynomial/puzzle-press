@@ -8,7 +8,7 @@ fn put_vertex(mut out: std.bytes.Bytes, v: Vertex) {
     for c in [v.x,v.y,v.z] { put_float(mut out,c.to_f32()/100.0) }
 }
 
-fn binary_stl(parts: Vec<Part>) -> Vec<u8> {
+priv fn binary_stl(parts: Vec<Part>) -> Vec<u8> {
     let bytes = std.bytes.Bytes.new()
     bytes.push_str("Puzzle Press | millimeters")
     while bytes.len() < 80 { bytes.push_byte(0) }
@@ -129,10 +129,11 @@ fn matching_project(path: str, parts: Vec<Part>, native: bool) -> bool needs { s
 }
 
 /// Keep native Studio export separate so a design can be regenerated before re-slicing.
-pub fn export_plates(check_native: bool) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, zip.Error } {
+pub fn export_plates(all: Vec<Edition>, check_native: bool) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, zip.Error } {
     std.sys.Fs.make_dir_all("prints")?
-    for slug in slugs() {
-        let parts = plate(slug)
+    for edition in all {
+        let slug = edition.slug
+        let parts = edition.parts
         if !valid_plate(parts) {
             std.sys.Stdio.eprintln("Invalid geometry or bed layout for $slug")
             return false

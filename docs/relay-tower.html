@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffefa">
+<title>Relay Tower · Puzzle Press</title>
+<meta name="description" content="Rebuild the tower on C in 26 moves. Lift one top ring at a time onto a bare post or a larger ring. Every move must start or end on B.">
+<meta property="og:title" content="Relay Tower · Puzzle Press">
+<meta property="og:description" content="Rebuild the tower on C in 26 moves. Lift one top ring at a time onto a bare post or a larger ring. Every move must start or end on B.">
+<meta property="og:image" content="https://puzzles.huugs.org/gallery/relay-tower.jpg">
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="fonts/DM-Sans.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="M3 7 12 2l9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10"/></symbol>
+<symbol id="roll" viewBox="0 0 24 24"><circle cx="10" cy="12" r="8"/><circle cx="10" cy="12" r="3"/><path d="M10 4h4a8 8 0 0 1 0 16h-4m5-1 7 2"/></symbol>
+<symbol id="plate" viewBox="0 0 24 24"><path d="m2 14 10-5 10 5-10 5zm0 4 10 5 10-5M7 3v5m5-7v4m5-2v5"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5" stroke-width="3.7"/></symbol>
+</svg>
+<header><nav class="wrap">
+<a class="brand" href="index.html"><img src="mark.svg" alt="" width="36" height="38">Puzzle Press</a>
+<a class="library-link" href="index.html#library">Library</a>
+<a href="printing.html">Print guide</a>
+<a class="repository" href="https://github.com/polynomial/puzzle-press">GitHub <span>↗</span></a>
+<a class="button kit" aria-label="Download the full offline kit as a ZIP" href="https://github.com/polynomial/puzzle-press/releases/latest/download/puzzle-press.zip"><svg><use href="#download"/></svg> Download all</a>
+</nav></header>
+<main class="wrap"><a class="back" href="index.html#library"><svg><use href="#arrow"/></svg> Puzzle library</a>
+<article class="detail">
+<div>
+<div class="views">
+<input type="radio" name="shot" id="assembled" checked aria-label="Model view">
+<a href="gallery/relay-tower.jpg" title="Open full-size model render"><img src="gallery/relay-tower.jpg" alt="Relay Tower in play"></a>
+<input type="radio" name="shot" id="mono" aria-label="Single-color print">
+<a href="gallery/relay-tower-pla.jpg" title="Open full-size one-color render"><img src="gallery/relay-tower-pla.jpg" alt="Relay Tower printed in one color"></a>
+<input type="radio" name="shot" id="bed" aria-label="Print layout">
+<a href="gallery/relay-tower-plate.jpg" title="Open full-size print layout"><img src="gallery/relay-tower-plate.jpg" alt="All Relay Tower parts arranged for printing"></a>
+<div class="thumbs"><label for="assembled"><img src="gallery/relay-tower.jpg" alt="">Model</label><label for="mono"><img src="gallery/relay-tower-pla.jpg" alt="">One color</label><label for="bed"><img src="gallery/relay-tower-plate.jpg" alt="">Plate</label></div>
+</div>
+<p class="caption">Digital renders · Choose One color to see a single-spool print.</p>
+</div>
+<div class="info"><p class="eyebrow">Tower of Hanoi</p>
+<h1>Relay Tower</h1>
+<p class="goal">Rebuild the tower on C in 26 moves. Lift one top ring at a time onto a bare post or a larger ring. Every move must start or end on B.</p>
+<div class="stats"><span><svg aria-hidden='true'><use href='#cube'/></svg>4 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 39m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>46.0 g</span></div>
+<div class="actions"><a class="button primary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/relay-tower-a1.3mf"><svg><use href="#download"/></svg> Download A1 project <span>3MF</span></a>
+<a class="secondary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/relay-tower.stl">STL <svg><use href="#download"/></svg></a>
+<a class="secondary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/relay-tower.3mf">Plain 3MF <svg><use href="#download"/></svg></a></div>
+<p class="caption">Sliced in Bambu Studio · Time and PLA are estimates. Physical fit is unverified.</p>
+<details><summary>Print settings</summary><p>Bambu Lab A1, 0.4 mm nozzle, Generic PLA, textured PEI, 0.20 mm Standard. Keep the supplied orientation and scale. No brim or supports. Slice and inspect the preview in Studio.</p><a href="printing.html">Print guide and phone instructions ↗</a></details>
+<details open><summary>How to play</summary><p class='copy'>Call the posts A, B and C from left to right. Stack all 3 rings on A, largest at the bottom.</p></details>
+<details><summary>Give me a hint</summary><p class='copy'>Clear a path for the big cross by moving both smaller crosses all the way to C first.</p></details>
+<details><summary>Reveal a solution</summary><p class='copy'>Each arrow moves the top ring.</p><div class='gridtext'>A→B  B→C  A→B  C→B
+B→A  B→C  A→B  B→C
+A→B  C→B  B→A  C→B
+A→B  B→C  B→A  C→B
+B→A  B→C  A→B  B→C
+A→B  C→B  B→A  B→C
+A→B  B→C</div></details>
+<p class='caption'>Puzzle reference · <a href='https://mathworld.wolfram.com/TowerofHanoi.html'>Wolfram MathWorld · Tower of Hanoi ↗</a></p>
+</div>
+</article>
+<section class="more"><h2>Try the other variation</h2><div class="cards"><a class='card move' href='bell-tower.html'><div class='picture'><img loading='lazy' src='gallery/bell-tower.jpg' alt='Bell Tower model'><img loading='lazy' src='gallery/bell-tower-plate.jpg' alt='Bell Tower plate'></div><div class='legend'><div><h3>Bell Tower</h3><p>Tower of Hanoi</p></div><b><svg aria-hidden='true'><use href='#arrow'/></svg></b></div><div class='stats'><span><svg aria-hidden='true'><use href='#cube'/></svg>5 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 48m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>50.9 g</span></div></a>
+</div></section>
+</main>
+<footer class="wrap"><div><a class="brand" href="index.html"><img src="mark.svg" alt="" width="28" height="30">Puzzle Press</a><p>Modeled, solved and rendered in Blood.</p></div>
+<div><a href="printing.html">Print guide</a><a href="fit-key.html">Fit Key</a><a href="https://github.com/polynomial/puzzle-press">Source ↗</a><a href="slice-check.txt">Slice log</a></div></footer>
+</body></html>

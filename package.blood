@@ -4,5 +4,6 @@ Package {
     deps: [
         Dep { name: "zip", source: .Blood }
         Dep { name: "xml", source: .Blood }
+        Dep { name: "image", source: .Blood }
     ]
 }

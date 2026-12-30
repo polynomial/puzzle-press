@@ -1,0 +1,586 @@
+/// Tabletop logic. Positions are numbered from the upper left, across each row.
+/// Each kit uses the same solids on the bed and in the playable scene.
+namespace press
+
+struct ReasonKit {
+    parts: Vec<Part>
+    scene: Vec<Part>
+    rack_x: i64
+    rack_y: i64
+    rack_pitch: i64
+    rack_cols: u64
+}
+
+fn reason_kit(board: Part, count: u64, cols: u64, pitch: i64) -> ReasonKit {
+    let size = bounds(board.faces).high
+    let rows = (count+cols-1)/cols
+    let left = (25600 - size.x - 600 - cols.to_i64()*pitch)/2
+    ReasonKit {
+        parts: [placed(board,left,12800-size.y/2,0)]
+        scene: [placed(board,0,0,0)]
+        rack_x: left+size.x+600
+        rack_y: 12800-rows.to_i64()*pitch/2
+        rack_pitch: pitch
+        rack_cols: cols
+    }
+}
+
+// Each horizontal quad in the mesh uses a and c as opposite corners.
+// Find the highest surface under a rectangular foot, including any rim
+// that would snag the part. Pieces beside the tray rest on the table.
+fn reason_support(board: Part, foot: Brick) -> i64 {
+    let floor: i64 = 0
+    for f in board.faces {
+        if f.a.z <= floor || f.a.z != f.b.z || f.a.z != f.c.z { continue }
+        if std.num.max(f.a.x,f.c.x) <= foot.low.x || std.num.min(f.a.x,f.c.x) >= foot.high.x { continue }
+        if std.num.max(f.a.y,f.c.y) <= foot.low.y || std.num.min(f.a.y,f.c.y) >= foot.high.y { continue }
+        floor = f.a.z
+    }
+    floor
+}
+
+fn ReasonKit.add(mut kit: ReasonKit, piece: Part, x: i64, y: i64, z: i64) {
+    let i = kit.parts.len()-1
+    let px = kit.rack_x + (i%kit.rack_cols).to_i64()*kit.rack_pitch
+    let py = kit.rack_y + (i/kit.rack_cols).to_i64()*kit.rack_pitch
+    kit.parts.push(placed(piece,px,py,0))
+    kit.scene.push(placed(piece,x,y,z))
+    assert z == reason_support(kit.scene[0],bounds(kit.scene[i+1].faces))
+}
+
+// The missing corner orients a tray even when all of its wells are full.
+fn reason_notch(height: i64) -> Brick {
+    brick(0,height-400,0,400,400,500)
+}
+
+fn reason_line(grid: Vec<u64>, n: u64, i: u64, column: bool) -> Vec<u64> {
+    if column { return [grid[j*n+i] for j in 0..n] }
+    [grid[i*n+j] for j in 0..n]
+}
+
+fn reason_numbers(grid: Vec<u64>, n: u64) -> str {
+    let rows: Vec<str> = []
+    let wide = grid.contains(10)
+    for i in 0..n {
+        let line = reason_line(grid,n,i,false)
+        let cells: Vec<str> = []
+        for x in line {
+            if wide && x < 10 { cells.push(" $x") }
+            else { cells.push("$x") }
+        }
+        rows.push(std.text.join(cells," "))
+    }
+    std.text.join(rows,"\n")
+}
+
+// Sight lines. Clues are read left and right by row, then top and bottom
+// by column. A hidden building never changes the running horizon.
+fn reason_city_valid(grid: Vec<u64>, n: u64, clues: Vec<Vec<u64>>) -> bool {
+    if grid.len() != n*n || clues.len() != 4 { return false }
+    for side in 0..4u64 {
+        if clues[side].len() != n { return false }
+        for i in 0..n {
+            let line = reason_line(grid,n,i,side>=2)
+            let horizon: u64 = 0
+            let visible: u64 = 0
+            for j in 0..n {
+                if !line.contains(j+1) { return false }
+                let h = line[if side%2==0 { j } else { n-1-j }]
+                if h > horizon { horizon = h; visible += 1 }
+            }
+            if visible != clues[side][i] { return false }
+        }
+    }
+    true
+}
+
+fn reason_tower(level: u64) -> Part {
+    let h = level.to_i64()*740
+    let blocks: Vec<Brick> = [brick(0,0,0,1400,1400,300),brick(100,100,300,1200,1200,h-300)]
+    // Four fluted facades and raised roof bars can be read without color.
+    for a in [100i64,1100] {
+        blocks.push(brick(0,a,300,1400,200,h-300))
+        blocks.push(brick(a,0,300,200,1400,h-300))
+    }
+    for j in 0..level {
+        let bar_x = 640+(2*j.to_i64()+1-level.to_i64())*100
+        blocks.push(brick(bar_x,300,h,120,800,120))
+    }
+    part("Tower $level",0,0,blocks,[])
+}
+
+fn reason_city(large: bool) -> Edition {
+    let n: u64 = if large { 5 } else { 4 }
+    let grid: Vec<u64> = if large {
+        [3,1,5,2,4, 1,5,2,4,3, 4,3,1,5,2, 5,2,4,3,1, 2,4,3,1,5]
+    } else {
+        [1,2,3,4, 3,4,2,1, 4,3,1,2, 2,1,4,3]
+    }
+    let clues: Vec<Vec<u64>> = if large {
+        [[2,2,2,1,3],[2,3,2,4,1],[3,2,1,3,2],[2,2,3,3,1]]
+    } else {
+        [[4,2,1,2],[1,3,3,2],[3,2,2,1],[2,3,1,2]]
+    }
+    assert reason_city_valid(grid,n,clues)
+    let span = n.to_i64()*1800+2400
+    let blocks: Vec<Brick> = [brick(0,0,0,span,span,360)]
+    let cuts: Vec<Brick> = [reason_notch(span)]
+    for i in 0..n {
+        let x = 1200+i.to_i64()*1800
+        let y = span-x-1800
+        for j in 0..n { cuts.push(brick(x+150,1350+j.to_i64()*1800,200,1500,1500,160)) }
+        for side in 0..4u64 {
+            let count = clues[side][i]
+            let edge: i64 = if side == 0 || side == 3 { 300 } else { span-900 }
+            for k in 0..count {
+                let offset = 840+(2*k.to_i64()+1-count.to_i64())*120
+                if side < 2 { blocks.push(brick(edge,y+offset,360,600,120,120)) }
+                else { blocks.push(brick(x+offset,edge,360,120,600,120)) }
+            }
+        }
+    }
+    let kit = reason_kit(part("Lookout",0,0,blocks,cuts),n*n,n,1800)
+    // Display a scrambled skyline. Each column supplies one complete set.
+    for i in 0..n*n {
+        let row = i/n
+        let col = i%n
+        let level = (n-1-row+col%2)%n+1
+        kit.add(reason_tower(level),1400+col.to_i64()*1800,1400+(n-1-row).to_i64()*1800,200)
+    }
+    Edition {
+        slug: if large { "cloud-district" } else { "harbor-rise" }
+        title: if large { "Cloud District" } else { "Harbor Rise" }
+        family: "Skyscrapers"
+        source: "Puzzle Skyscrapers"
+        url: "https://www.puzzle-skyscrapers.com/"
+        goal: "Use each height once per row and column. Each group of bars on the rim tells how many towers you should see looking straight down that line. Taller towers hide shorter ones behind them."
+        setup: "Put the notched corner at top left. Empty the streets and sort the towers by height. The roof bars count from 1 to $n."
+        hint: if large { "Look in from the right of row four. Four towers must show, so the tallest can only stand in one of the two leftmost lots." } else { "The four bars at the left of the top row force a staircase from shortest to tallest." }
+        solution: "Heights from the top row down\n${reason_numbers(grid,n)}"
+        parts: move kit.parts
+        scene: move kit.scene
+    }
+}
+
+test "reason skyline checks both directions and refuses repeated heights" {
+    let clues: Vec<Vec<u64>> = [[2,1],[1,2],[2,1],[1,2]]
+    assert reason_city_valid([1,2,2,1],2,clues)
+    assert !reason_city_valid([1,2,2,2],2,clues)
+    clues[3][0] = 2
+    assert !reason_city_valid([1,2,2,1],2,clues)
+}
+
+// The raised keep removes landing squares only. Sight lines pass through.
+fn reason_safe(cols: Vec<u64>, keep: Vec<u64>) -> bool {
+    let n = cols.len()
+    for row in 0..n {
+        let c = cols[row]
+        if c >= n || keep.contains(row*n+c) { return false }
+        for other in 0..row {
+            let d = row-other
+            if c == cols[other] || c+d == cols[other] || c == cols[other]+d { return false }
+        }
+    }
+    n > 0
+}
+
+fn reason_queen() -> Part {
+    let body: Vec<Brick> = [
+        brick(0,0,0,1600,1600,320),
+        brick(100,100,320,1400,1400,240),
+        brick(200,200,560,1200,1200,1360),
+        brick(600,600,1920,400,400,680)
+    ]
+    for x in [200i64,1100] {
+        for y in [200i64,1100] { body.push(brick(x,y,1920,300,300,420)) }
+    }
+    part("Crown",0,0,body,[])
+}
+
+fn reason_queens(fortress: bool) -> Edition {
+    let cols: Vec<u64> = if fortress { [0,4,7,5,2,6,1,3] } else { [1,3,5,0,2,4] }
+    let n = cols.len()
+    let keep: Vec<u64> = if fortress { [27,28,35,36] } else { [] }
+    assert reason_safe(cols,keep)
+    let span = n.to_i64()*2000+1000
+    let blocks: Vec<Brick> = [brick(0,0,0,span,span,200)]
+    for i in 0..n*n {
+        let x = 560+(i%n).to_i64()*2000
+        let y = 560+(n-1-i/n).to_i64()*2000
+        if keep.contains(i) {
+            blocks.push(brick(x,y,200,1880,1880,1000))
+            for dx in [0i64,1480] {
+                for dy in [0i64,1480] { blocks.push(brick(x+dx,y+dy,1200,400,400,400)) }
+            }
+        } else {
+            let h: i64 = if (i/n+i%n)%2==0 { 140 } else { 60 }
+            blocks.push(brick(x,y,200,1880,1880,h))
+        }
+    }
+    let kit = reason_kit(part("Court",0,0,blocks,[reason_notch(span)]),n,2,2000)
+    // Two opposing ranks, one queen in each column. All stand on high pads.
+    let queen = reason_queen()
+    for c in 0..n {
+        let y = if c%2 == 0 { span-2300 } else { 700 }
+        kit.add(queen,700+c.to_i64()*2000,y,340)
+    }
+    let files = std.text.join([letter(c) for c in cols]," ")
+    Edition {
+        slug: if fortress { "citadel" } else { "six-sisters" }
+        title: if fortress { "Citadel" } else { "Six Sisters" }
+        family: "Queens"
+        source: "Wolfram MathWorld · Queens Problem"
+        url: "https://mathworld.wolfram.com/QueensProblem.html"
+        goal: if fortress { "Place eight queens with no shared row, column or diagonal. The four castle squares are off limits. A queen can still see across the castle." } else { "Set all six queens on the court so no two share a row, column or diagonal. Check even the shortest diagonals at the corners." }
+        setup: "Orient the notched corner at top left. Start with the queens off the board. Count columns from A on the left."
+        hint: if fortress { "Try A in the first row and E in the second. Trace both diagonals from each before choosing the third." } else { "Start in column B and skip one column each time you move down a row. Switch to the odd columns halfway down." }
+        solution: "One queen per row, top to bottom\n$files"
+        parts: move kit.parts
+        scene: move kit.scene
+    }
+}
+
+test "reason queens reject shared files, both diagonals and a forbidden landing" {
+    assert reason_safe([1,3,0,2],[])
+    assert !reason_safe([1,3,0,2],[7])
+    assert !reason_safe([0,0],[])
+    assert !reason_safe([0,1],[])
+    assert !reason_safe([1,0],[])
+}
+
+// Mechanical switches. Each move slides a cross of handles to opposite ends.
+// Once the top row moves are chosen, only the row below can clear a lit cell.
+fn reason_toggle(mut lit: Vec<bool>, n: u64, i: u64) {
+    lit[i] = !lit[i]
+    if i%n > 0 { lit[i-1] = !lit[i-1] }
+    if i%n+1 < n { lit[i+1] = !lit[i+1] }
+    if i >= n { lit[i-n] = !lit[i-n] }
+    if i+n < lit.len() { lit[i+n] = !lit[i+n] }
+}
+
+fn reason_switches(start: Vec<bool>, n: u64) -> Vec<u64> {
+    for first in 0..(1u64 << n) {
+        let lit = start.clone()
+        let moves: Vec<u64> = []
+        for i in 0..lit.len() {
+            let press = if i < n { first & (1u64 << i) != 0 } else { lit[i-n] }
+            if press {
+                moves.push(i)
+                reason_toggle(mut lit,n,i)
+            }
+        }
+        if !lit.contains(true) { return moves }
+    }
+    []
+}
+
+fn reason_lamps(large: bool) -> Edition {
+    let pattern: Vec<str> = if large {
+        ["..+..",".+++.","++.++",".+++.","..+.."]
+    } else {
+        ["+.+",".+.","+.."]
+    }
+    let n = pattern.len()
+    let start: Vec<bool> = [pattern[i/n].byte(i%n)=='+' for i in 0..n*n]
+    let moves = reason_switches(start,n)
+    assert !moves.is_empty()
+    let layout = std.text.join(pattern,"\n").replace(".","−")
+    let labels = std.text.join(["${letter(i%n)}${i/n+1}" for i in moves],", ")
+    let width = n.to_i64()*2000+1000
+    let height = n.to_i64()*3200+1000
+    let slots: Vec<Brick> = [reason_notch(height)]
+    for i in 0..n*n {
+        let x = 800+(i%n).to_i64()*2000
+        let y = 700+(n-1-i/n).to_i64()*3200
+        // A plus and a minus are sunk into the track. One is always covered.
+        slots.push(brick(x,y,240,1400,2800,200))
+        slots.push(brick(x+300,y+500,140,800,200,100))
+        slots.push(brick(x+600,y+200,140,200,800,100))
+        slots.push(brick(x+300,y+2100,140,800,200,100))
+    }
+    let tray = part("Switchboard",0,0,[brick(0,0,0,width,height,440)],slots)
+    let kit = reason_kit(tray,n*n,n,2000)
+    let handle = part("Slider",0,0,[
+        brick(0,0,0,1300,1600,440),
+        brick(100,400,440,1100,800,220),
+        brick(100,400,660,1100,200,100),
+        brick(100,1000,660,1100,200,100)
+    ],[])
+    for i in 0..n*n {
+        let x = 850+(i%n).to_i64()*2000
+        let y = 700+(n-1-i/n).to_i64()*3200
+        kit.add(handle,x,y+if start[i] { 1200 } else { 0 },240)
+    }
+    Edition {
+        slug: if large { "night-bloom" } else { "fireflies" }
+        title: if large { "Night Bloom" } else { "Fireflies" }
+        family: "Lights Out"
+        source: "Wolfram MathWorld · Lights Out Puzzle"
+        url: "https://mathworld.wolfram.com/LightsOutPuzzle.html"
+        goal: "Turn every switch off. Pick any switch, then slide it and each neighbor directly above, below, left and right to the opposite end. Skip diagonals."
+        setup: "Set the notched corner at top left. Place one handle in each track. Slide up to reveal + for on and down to reveal − for off. Match this pattern from the top row down.\n$layout"
+        hint: if large { "Try the middle switch of the top row first. Work down the board, playing directly below each plus left in the row above." } else { "Start at the top left. To clear a plus in the top row, play the switch directly below it." }
+        solution: "Columns run from A at left. Rows start at 1 at the top. Play these centers once each.\n$labels"
+        parts: move kit.parts
+        scene: move kit.scene
+    }
+}
+
+test "reason edge switches do not wrap, repeated moves undo, unsolvable boards return no moves" {
+    let lamps = Vec.filled<bool>(9,false)
+    reason_toggle(mut lamps,3,3)
+    for i in 0..lamps.len() {
+        assert lamps[i] == (i == 0 || i == 3 || i == 4 || i == 6)
+    }
+    reason_toggle(mut lamps,3,3)
+    assert !lamps.contains(true)
+    let single = Vec.filled<bool>(16,false)
+    single[0] = true
+    assert reason_switches(single,4).is_empty()
+}
+
+// Magic squares. The four raised divisions of the larger tray introduce
+// four more sums, one for each quarter of the board.
+fn reason_magic_valid(grid: Vec<u64>, n: u64, target: u64) -> bool {
+    if grid.len() != n*n || (n != 3 && n != 4) { return false }
+    for k in 0..n*n { if !grid.contains(k+1) { return false } }
+    let main_sum: u64 = 0
+    let other_sum: u64 = 0
+    for i in 0..n {
+        let across: u64 = 0
+        let down: u64 = 0
+        for j in 0..n {
+            across += grid[i*n+j]
+            down += grid[j*n+i]
+        }
+        if across != target || down != target { return false }
+        main_sum += grid[i*n+i]
+        other_sum += grid[i*n+n-1-i]
+    }
+    if n == 4 {
+        for i in [0u64,2,8,10] {
+            if grid[i]+grid[i+1]+grid[i+4]+grid[i+5] != target { return false }
+        }
+    }
+    main_sum == target && other_sum == target
+}
+
+// Seven strokes ordered clockwise from the top, then the middle bar.
+// Strokes overlap at their ends so a digit never rests on a single edge.
+fn reason_digit(mut blocks: Vec<Brick>, digit: u64, x: i64) {
+    let masks = [63u64,6,91,79,102,109,125,7,127,111]
+    let strokes = [
+        brick(x,1740,560,800,180,160),
+        brick(x+620,1020,560,180,900,160),
+        brick(x+620,300,560,180,900,160),
+        brick(x,300,560,800,180,160),
+        brick(x,300,560,180,900,160),
+        brick(x,1020,560,180,900,160),
+        brick(x,1020,560,800,180,160)
+    ]
+    for i in 0..7u64 {
+        if masks[digit] & (1u64 << i) != 0 { blocks.push(strokes[i]) }
+    }
+}
+
+fn reason_numeral(value: u64) -> Part {
+    // A short baseline distinguishes six from nine after turning a tile.
+    let blocks: Vec<Brick> = [
+        brick(0,0,0,2200,2200,220),
+        brick(160,0,220,1880,2200,340),
+        brick(820,80,560,560,120,100)
+    ]
+    if value >= 10 {
+        blocks.push(brick(460,300,560,180,1620,160))
+        reason_digit(mut blocks,value%10,if value == 11 { 940 } else { 1000 })
+    } else {
+        reason_digit(mut blocks,value,if value == 1 { 390 } else { 700 })
+    }
+    part("Number $value",0,0,blocks,[])
+}
+
+fn reason_magic(large: bool) -> Edition {
+    let n: u64 = if large { 4 } else { 3 }
+    let sum: u64 = if large { 34 } else { 15 }
+    let grid: Vec<u64> = if large {
+        [16,2,3,13, 5,11,10,8, 9,7,6,12, 4,14,15,1]
+    } else {
+        [2,7,6, 9,5,1, 4,3,8]
+    }
+    assert reason_magic_valid(grid,n,sum)
+    let span = 1000+n.to_i64()*2500
+    let blocks: Vec<Brick> = [brick(0,0,0,span,span,360)]
+    if large {
+        blocks.push(brick(5400,0,360,200,span,120))
+        blocks.push(brick(0,5400,360,span,200,120))
+    }
+    let cuts: Vec<Brick> = [reason_notch(span)]
+    for i in 0..n*n {
+        cuts.push(brick(600+(i%n).to_i64()*2500,600+(i/n).to_i64()*2500,200,2300,2300,160))
+    }
+    let kit = reason_kit(part("Number tray",0,0,blocks,cuts),n*n,n,2700)
+    for i in 0..n*n {
+        kit.add(reason_numeral(i+1),650+(i%n).to_i64()*2500,650+(n-1-i/n).to_i64()*2500,200)
+    }
+    Edition {
+        slug: if large { "four-quarters" } else { "lucky-fifteen" }
+        title: if large { "Four Quarters" } else { "Lucky Fifteen" }
+        family: "Magic squares"
+        source: "Wolfram MathWorld · Magic Square"
+        url: "https://mathworld.wolfram.com/MagicSquare.html"
+        goal: if large { "Make every row, column and both long diagonals total 34. Each of the four quarters marked by the raised cross must also total 34." } else { "Arrange the nine tiles so every row, every column and both long diagonals add up to 15." }
+        setup: "Place the notched corner at top left. Put one number in each well, with its short underline at the bottom. Swap any two tiles as often as needed."
+        hint: if large { "Start in counting order. Keep the tiles outside the two long diagonals in place. Among the other eight, look for pairs that total 17." } else { "Put 5 in the center. Numbers across from each other now need to add up to 10." }
+        solution: "Each line totals $sum\n${reason_numbers(grid,n)}"
+        parts: move kit.parts
+        scene: move kit.scene
+    }
+}
+
+test "reason magic squares require both diagonals and the quarter sums" {
+    assert !reason_magic_valid([7,2,6, 5,9,1, 3,4,8],3,15)
+    // Every line adds to 34 but the top left quarter totals 29.
+    assert !reason_magic_valid([1,2,15,16, 12,14,3,5, 13,7,10,4, 8,11,6,9],4,34)
+}
+
+// Binary balance. Rings and crosses rise directly from the tray at the
+// givens. Everywhere else the same outline drops into a square well.
+fn reason_balanced(grid: Vec<u64>, given: Vec<str>) -> bool {
+    let n = given.len()
+    if n == 0 || grid.len() != n*n { return false }
+    for i in 0..n*n {
+        if grid[i] > 1 || given[i/n].len() != n { return false }
+        let mark = given[i/n].byte(i%n)
+        if mark != '.' && mark != (if grid[i] == 0 { 'O' } else { '+' }) { return false }
+    }
+    for column in [false,true] {
+        let used: Vec<Vec<u64>> = []
+        for i in 0..n {
+            let line = reason_line(grid,n,i,column)
+            if used.contains(line) { return false }
+            let ones: u64 = 0
+            for j in 0..n {
+                ones += line[j]
+                if j >= 2 && line[j] == line[j-1] && line[j] == line[j-2] { return false }
+            }
+            if ones*2 != n { return false }
+            used.push(line)
+        }
+    }
+    true
+}
+
+fn reason_symbol(value: u64, x: i64, y: i64, z: i64, h: i64) -> Vec<Brick> {
+    if value == 1 {
+        return [brick(x+500,y,z,500,1500,h),brick(x,y+500,z,1500,500,h)]
+    }
+    [
+        brick(x,y,z,1500,350,h), brick(x,y+1150,z,1500,350,h),
+        brick(x,y+350,z,350,800,h), brick(x+1150,y+350,z,350,800,h)
+    ]
+}
+
+fn reason_binary(large: bool) -> Edition {
+    let given: Vec<str> = if large {
+        ["OO.+..","..OO..","+..OO.","...++.","+.+...",".+..O+"]
+    } else {
+        ["OO..","O.O.",".O+.",".+.."]
+    }
+    let grid: Vec<u64> = if large {
+        [0,0,1,1,0,1, 1,1,0,0,1,0, 1,0,1,0,0,1,
+         0,1,0,1,1,0, 1,0,1,0,1,0, 0,1,0,1,0,1]
+    } else {
+        [0,0,1,1, 0,1,0,1, 1,0,1,0, 1,1,0,0]
+    }
+    assert reason_balanced(grid,given)
+    let n = given.len()
+    let span = n.to_i64()*1900+1000
+    let blocks: Vec<Brick> = [brick(0,0,0,span,span,360)]
+    let cuts: Vec<Brick> = [reason_notch(span)]
+    let spare: Vec<u64> = [0,0]
+    for i in 0..n*n {
+        let x = 700+(i%n).to_i64()*1900
+        let y = 700+(n-1-i/n).to_i64()*1900
+        if given[i/n].byte(i%n) == '.' {
+            cuts.push(brick(x-50,y-50,200,1600,1600,160))
+            spare[grid[i]] += 1
+        } else {
+            for b in reason_symbol(grid[i],x,y,360,360) { blocks.push(b) }
+        }
+    }
+    let kit = reason_kit(part("Clue board",0,0,blocks,cuts),spare[0]+spare[1],4,1900)
+    let next_x = span+600
+    for value in 0..2u64 {
+        let name = if value == 0 { "Ring" } else { "Cross" }
+        let shape = part(name,0,0,reason_symbol(value,0,0,0,700),[])
+        for k in 0..spare[value] {
+            kit.add(shape,next_x+(k/n).to_i64()*1900,700+(k%n).to_i64()*1900,0)
+        }
+        next_x += ((spare[value]+n-1)/n).to_i64()*1900+200
+    }
+    let answer = reason_numbers(grid,n).replace("0","O").replace("1","+")
+    Edition {
+        slug: if large { "undertow" } else { "ebb-tide" }
+        title: if large { "Undertow" } else { "Ebb Tide" }
+        family: "Binary balance"
+        source: "BinaryPuzzle.com · Rules"
+        url: "https://www.binarypuzzle.com/rules.php"
+        goal: "Balance each row and column with equal numbers of rings and crosses. Never line up three identical shapes in a row or column. No two rows may match and no two columns may match."
+        setup: "Set the notched corner at top left. The raised clues stay put. Fill each recessed square with one loose piece."
+        hint: if large { "The pair of rings in row two must have a cross on either side. Look for another such pair in row three." } else { "The two rings at the top left fill the ring allowance for that row. Check the first column next." }
+        solution: "O marks a ring, + a cross\n$answer"
+        parts: move kit.parts
+        scene: move kit.scene
+    }
+}
+
+test "reason binary balance respects fixed clues, rejects repeated rows and checks columns" {
+    assert reason_balanced([0,1,1,0],["O.",".O"])
+    assert !reason_balanced([0,1,1,0],["+.",".O"])
+    assert !reason_balanced([0,0,1,1, 0,0,1,1, 1,1,0,0, 1,1,0,0],["....","....","....","...."])
+    assert !reason_balanced([0,0,1,1, 0,1,0,1, 0,1,1,0, 1,0,1,0],["....","....","....","...."])
+}
+
+pub fn reason_editions() -> Vec<Edition> {
+    [
+        reason_city(false), reason_city(true),
+        reason_queens(false), reason_queens(true),
+        reason_lamps(false), reason_lamps(true),
+        reason_magic(false), reason_magic(true),
+        reason_binary(false), reason_binary(true)
+    ]
+}
+
+test "reason ten printable plates and playable scenes use the same solids" {
+    let editions = reason_editions()
+    assert editions.len() == 10
+    for e in editions {
+        assert valid_plate(e.parts)
+        assert e.scene.len() == e.parts.len()
+        for i in 0..e.parts.len() {
+            let at = bounds(e.scene[i].faces).low
+            let ref = placed(e.parts[i],at.x,at.y,at.z)
+            assert e.scene[i].name == ref.name && e.scene[i].faces == ref.faces
+        }
+    }
+}
+
+test "reason published moves clear both physical switch layouts" {
+    for large in [false,true] {
+        let lamps = reason_lamps(large)
+        let n: u64 = if large { 5 } else { 3 }
+        let centers = lamps.solution.lines()[1].split(", ")
+        for i in 0..n*n {
+            let bottom = 700+(n-1-i/n).to_i64()*3200
+            let y = bounds(lamps.scene[i+1].faces).low.y
+            assert y == bottom || y == bottom+1200
+            let on = y != bottom
+            for j in 0..n*n {
+                let dx = (i%n).to_i64()-(j%n).to_i64()
+                let dy = (i/n).to_i64()-(j/n).to_i64()
+                if dx*dx+dy*dy <= 1 && centers.contains("${letter(j%n)}${j/n+1}") { on = !on }
+            }
+            assert !on
+        }
+    }
+}

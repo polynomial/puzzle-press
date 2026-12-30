@@ -226,7 +226,8 @@ test "facet identity tolerates cyclic order but preserves winding and multiplici
 
 test "native projects keep their presets and the exact plain 3MF plate geometry" {
     provide { std.sys.Host } {
-        for slug in slugs() {
+        for e in editions(solve(patterns())) {
+            let slug = e.slug
             let plain = "prints/$slug.3mf"
             let native = "prints/a1/$slug-a1.3mf"
             let a = project_info(plain)

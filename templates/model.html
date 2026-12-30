@@ -1,0 +1,30 @@
+<a class="back" href="index.html#library"><svg><use href="#arrow"/></svg> Puzzle library</a>
+<article class="detail">
+<div>
+<div class="views">
+<input type="radio" name="shot" id="assembled" checked aria-label="Model view">
+<a href="gallery/{{slug}}.jpg" title="Open full-size model render"><img src="gallery/{{slug}}.jpg" alt="{{title}} in play"></a>
+<input type="radio" name="shot" id="mono" aria-label="Single-color print">
+<a href="gallery/{{slug}}-pla.jpg" title="Open full-size one-color render"><img src="gallery/{{slug}}-pla.jpg" alt="{{title}} printed in one color"></a>
+<input type="radio" name="shot" id="bed" aria-label="Print layout">
+<a href="gallery/{{slug}}-plate.jpg" title="Open full-size print layout"><img src="gallery/{{slug}}-plate.jpg" alt="All {{title}} parts arranged for printing"></a>
+<div class="thumbs"><label for="assembled"><img src="gallery/{{slug}}.jpg" alt="">Model</label><label for="mono"><img src="gallery/{{slug}}-pla.jpg" alt="">One color</label><label for="bed"><img src="gallery/{{slug}}-plate.jpg" alt="">Plate</label></div>
+</div>
+<p class="caption">Digital renders · Choose One color to see a single-spool print.</p>
+</div>
+<div class="info"><p class="eyebrow">{{family}}</p>
+<h1>{{title}}</h1>
+<p class="goal">{{goal}}</p>
+<div class="stats">{{stats}}</div>
+<div class="actions"><a class="button primary" href="{{release}}{{slug}}-a1.3mf"><svg><use href="#download"/></svg> Download A1 project <span>3MF</span></a>
+<a class="secondary" href="{{release}}{{slug}}.stl">STL <svg><use href="#download"/></svg></a>
+<a class="secondary" href="{{release}}{{slug}}.3mf">Plain 3MF <svg><use href="#download"/></svg></a></div>
+<p class="caption">Sliced in Bambu Studio · Time and PLA are estimates. Physical fit is unverified.</p>
+<details><summary>Print settings</summary><p>Bambu Lab A1, 0.4 mm nozzle, Generic PLA, textured PEI, 0.20 mm Standard. Keep the supplied orientation and scale. No brim or supports. Slice and inspect the preview in Studio.</p><a href="printing.html">Print guide and phone instructions ↗</a></details>
+<details open><summary>How to play</summary>{{setup}}</details>
+<details><summary>Give me a hint</summary>{{hint}}</details>
+<details><summary>Reveal a solution</summary>{{solution}}</details>
+{{credit}}
+</div>
+</article>
+<section class="more"><h2>{{more}}</h2><div class="cards">{{related}}</div></section>

@@ -1,0 +1,631 @@
+namespace press
+
+// All puzzle diagrams read from the upper left. Model coordinates are
+// hundredths of a millimeter. Keep plate and scene in lockstep.
+struct MotionKit {
+    parts: Vec<Part> = []
+    scene: Vec<Part> = []
+}
+
+fn MotionKit.add_piece(mut kit: MotionKit, p: Part, px: i64, py: i64, x: i64, y: i64, z: i64) {
+    kit.parts.push(placed(p,px,py,0))
+    kit.scene.push(placed(p,x,y,z))
+}
+
+fn motion_lines(words: Vec<str>, columns: u64) -> str {
+    let result = ""
+    for i in 0..words.len() {
+        if i > 0 { result.push(if i%columns == 0 { "\n" } else { "  " }) }
+        result.push(words[i])
+    }
+    result
+}
+
+// Three spindles. With the middle-stop rule, even the largest ring has to
+// land twice. Park the rest of the stack on the opposite end each time.
+fn hanoi_steps(n: u64, a: u64, b: u64, relay: bool, mut moves: Vec<str>) {
+    if n == 0 { return }
+    let c = 3-a-b
+    if relay {
+        hanoi_steps(n-1,a,b,true,mut moves)
+        moves.push("${letter(a)}→${letter(c)}")
+        hanoi_steps(n-1,b,a,true,mut moves)
+        moves.push("${letter(c)}→${letter(b)}")
+        hanoi_steps(n-1,a,b,true,mut moves)
+    } else {
+        hanoi_steps(n-1,a,c,false,mut moves)
+        moves.push("${letter(a)}→${letter(b)}")
+        hanoi_steps(n-1,c,b,false,mut moves)
+    }
+}
+
+fn hanoi_edition(relay: bool) -> Edition {
+    let sizes: Vec<i64> = if relay { [5000,3600,2200] } else { [5000,4000,3000,2000] }
+    let kit = MotionKit {}
+    let thickness = if relay { 1160i64 } else { 880i64 }
+    let shaft = thickness*sizes.len().to_i64()+600
+    // A narrow waist between pedestals makes room to pinch the bottom ring.
+    let plinth: Vec<Brick> = [brick(0,1450,0,18000,2700,400)]
+    for i in 0..3i64 {
+        let cx = 3000+6000*i
+        plinth.push(brick(cx-2700,0,0,5400,5600,400))
+        plinth.push(brick(cx-400,2400,400,800,800,shaft))
+    }
+    kit.add_piece(part("Three spindles",0,0,plinth,[]),3800,12400,0,0,0)
+    let px = if relay { 6900i64 } else { 5050i64 }
+    for i in 0..sizes.len() {
+        let w = sizes[i]
+        let corner = if relay { w/4 } else { 300i64 }
+        let rim: Vec<Brick> = [
+            brick(corner,0,0,w-2*corner,w,thickness),
+            brick(0,corner,0,w,w-2*corner,thickness)
+        ]
+        // 0.6 mm on each face of the square post.
+        let bore = brick(w/2-460,w/2-460,0,920,920,thickness)
+        kit.add_piece(part("Ring ${i+1}",0,0,rim,[bore]),px,6600,
+                      3000-w/2,2800-w/2,400+i.to_i64()*thickness)
+        px += w+500
+    }
+    let moves: Vec<str> = []
+    hanoi_steps(sizes.len(),0,2,relay,mut moves)
+    let rule = if relay { " Every move must start or end on B." } else { "" }
+    Edition {
+        slug: if relay { "relay-tower" } else { "bell-tower" },
+        title: if relay { "Relay Tower" } else { "Bell Tower" },
+        family: "Tower of Hanoi",
+        source: "Wolfram MathWorld · Tower of Hanoi",
+        url: "https://mathworld.wolfram.com/TowerofHanoi.html",
+        setup: "Call the posts A, B and C from left to right. Stack all ${sizes.len()} rings on A, largest at the bottom.",
+        goal: "Rebuild the tower on C in ${moves.len()} moves. Lift one top ring at a time onto a bare post or a larger ring.$rule",
+        hint: if relay { "Clear a path for the big cross by moving both smaller crosses all the way to C first." }
+              else { "Set the bottom ring aside in your mind. Can you build a three-ring tower on B?" },
+        solution: "Each arrow moves the top ring.\n${motion_lines(moves,4)}",
+        parts: move kit.parts, scene: move kit.scene
+    }
+}
+
+// A single mask defines the playable cells, the cut pattern and the centers
+// used to seat pieces. The solid floor is 2.4 mm thick under every recess.
+@derive(Copy)
+struct MotionBoard {
+    cols: u64
+    rows: u64
+    cells: u64
+    pitch: i64
+    socket: i64
+    depth: i64
+}
+
+fn MotionBoard.corner(b: MotionBoard, i: u64) -> Vertex {
+    point((i%b.cols).to_i64()*b.pitch,(b.rows-1-i/b.cols).to_i64()*b.pitch,0)
+}
+
+fn MotionBoard.tray(b: MotionBoard, name: str, scallop: bool) -> Part {
+    let slab: Vec<Brick> = []
+    let wells: Vec<Brick> = []
+    let edge = (b.pitch-b.socket)/2
+    for i in 0..b.cols*b.rows {
+        if b.cells & (1u64<<i) == 0 { continue }
+        let pos = b.corner(i)
+        if scallop {
+            slab.push(brick(pos.x+120,pos.y,0,b.pitch-240,b.pitch,240+b.depth))
+            slab.push(brick(pos.x,pos.y+edge,0,b.pitch,b.socket,240+b.depth))
+        } else {
+            slab.push(brick(pos.x,pos.y,0,b.pitch,b.pitch,240+b.depth))
+        }
+        wells.push(brick(pos.x+edge,pos.y+edge,240,b.socket,b.socket,b.depth))
+    }
+    part(name,0,0,slab,wells)
+}
+
+fn MotionBoard.seat(b: MotionBoard, mut kit: MotionKit, piece: Part, px: i64, py: i64, i: u64) {
+    let pos = b.corner(i)
+    let edge = (b.pitch-b.socket)/2+40
+    kit.add_piece(piece,px,py,pos.x+edge,pos.y+edge,240)
+}
+
+fn motion_square(i: u64, width: u64) -> str {
+    "${letter(i%width)}${i/width+1}"
+}
+
+@derive(Copy)
+struct PegJump { takeoff: u64, middle: u64, landing: u64 }
+
+fn peg_jumps(b: MotionBoard) -> Vec<PegJump> {
+    let jumps: Vec<PegJump> = []
+    for i in 0..b.rows*b.cols {
+        for stride in [1u64,b.cols] {
+            let end = i+2*stride
+            if end >= b.cols*b.rows || (stride == 1 && end/b.cols != i/b.cols) { continue }
+            let mask = (1u64<<i) | (1u64<<(i+stride)) | (1u64<<end)
+            if mask & b.cells != mask { continue }
+            jumps.push(PegJump { takeoff: i, middle: i+stride, landing: end })
+            jumps.push(PegJump { takeoff: end, middle: i+stride, landing: i })
+        }
+    }
+    jumps
+}
+
+fn peg_clear(state: u64, jumps: Vec<PegJump>, mut answer: Vec<PegJump>, mut dead: Set<u64>) -> bool {
+    if state == 0 { return false }
+    if state & (state-1) == 0 { return true }
+    if dead.contains(state) { return false }
+    for j in jumps {
+        let pair = (1u64<<j.takeoff) | (1u64<<j.middle)
+        let target = 1u64<<j.landing
+        if state & pair != pair || state & target != 0 { continue }
+        answer.push(j)
+        if peg_clear(state^pair^target,jumps,mut answer,mut dead) { return true }
+        let _ = answer.pop() ?? return false
+    }
+    let _ = dead.insert(state)
+    false
+}
+
+fn peg_board(mask: Vec<str>) -> MotionBoard {
+    let width = mask[0].len()
+    let cells = 0u64
+    for row in 0..mask.len() {
+        for col in 0..width {
+            if mask[row].byte(col) == '#' { cells |= 1u64<<(row*width+col) }
+        }
+    }
+    MotionBoard { cols: width, rows: mask.len(), cells, pitch: 2100, socket: 1200, depth: 320 }
+}
+
+fn peg_edition(arrow: bool) -> Edition {
+    let b = if arrow { peg_board(["..#..",".###.","#####",".###.",".###."]) }
+            else { peg_board([".##.","####","####",".##."]) }
+    let gap = if arrow { 12u64 } else { 1u64 }
+    let start = b.cells ^ (1u64<<gap)
+    let answer: Vec<PegJump> = []
+    let dead = Set.new<u64>()
+    let solved = peg_clear(start,peg_jumps(b),mut answer,mut dead)
+    assert solved
+    let kit = MotionKit {}
+    kit.add_piece(b.tray("Peg board",false),3300,7400,0,0,0)
+    let w = b.socket-80
+    for i in 0..b.cols*b.rows {
+        if start & (1u64<<i) == 0 { continue }
+        let body: Vec<Brick> = [brick(0,0,0,w,w,540)]
+        if arrow {
+            body.push(brick(360,80,540,400,w-160,840))
+            body.push(brick(80,360,540,w-160,400,840))
+        } else {
+            body.push(brick(160,160,540,w-320,w-320,840))
+        }
+        let n = kit.parts.len()-1
+        let piece = part("Peg ${n+1}",0,0,body,[])
+        b.seat(mut kit,piece,15500+(n%4).to_i64()*1600,9750+(n/4).to_i64()*1600,i)
+    }
+    let steps: Vec<str> = []
+    for j in answer {
+        steps.push("${motion_square(j.takeoff,b.cols)}→${motion_square(j.landing,b.cols)}")
+    }
+    Edition {
+        slug: if arrow { "arrowhead" } else { "button-box" },
+        title: if arrow { "Arrowhead" } else { "Button Box" },
+        family: "Peg solitaire",
+        source: "Wolfram MathWorld · Peg Solitaire",
+        url: "https://mathworld.wolfram.com/PegSolitaire.html",
+        setup: if arrow { "Point the tip up. Fill every hole except the middle of the widest row." }
+               else { "Turn the board so the top row has two holes. Leave the left one empty and fill the rest." },
+        goal: "Leave just one peg. Jump over one neighbor into an empty hole in the same row or column. Remove the peg you jumped.",
+        hint: if arrow { "An isolated tip is hard to rescue. Try jumping down from the tip first." }
+              else { "After the first jump, move the far right peg in row two into the hole in its row. Now the top peg can jump back down." },
+        solution: "Columns start at A on the left, rows at 1 at the top. Count missing corners too. Jump from the first hole to the second.\n${motion_lines(steps,3)}",
+        parts: move kit.parts, scene: move kit.scene
+    }
+}
+
+// +1 frogs face right, -1 toads face left. In a line with a single
+// vacancy, a move only needs to specify the pad it comes from.
+fn pond_move(mut line: Vec<i64>, src: u64, dst: u64) -> bool {
+    if src >= line.len() || dst >= line.len() || line[dst] != 0 || line[src] == 0 { return false }
+    let distance = (dst.to_i64()-src.to_i64())*line[src]
+    if distance != 1 && (distance != 2 || line[(src+dst)/2] != -line[src]) { return false }
+    line[dst] = line[src]
+    line[src] = 0
+    true
+}
+
+fn pond_cross(line: Vec<i64>, empty: u64, goal: Vec<i64>, mut moves: Vec<u64>) -> bool {
+    if line == goal { return true }
+    for i in 0..line.len() {
+        let next = line.clone()
+        if !pond_move(mut next,i,empty) { continue }
+        moves.push(i+1)
+        if pond_cross(next,i,goal,mut moves) { return true }
+        let _ = moves.pop() ?? return false
+    }
+    false
+}
+
+// Distinguish the teams even if a piece gets turned around. The two
+// bumps behind each arrow are square on frogs and long on toads.
+fn pond_piece(frog: bool, n: u64, w: i64) -> Part {
+    let body: Vec<Brick> = [brick(0,0,0,w,w,680)]
+    let edge = (w-1500)/2
+    for y in [edge,edge+1200] {
+        let x = if frog { edge } else { edge+1000 }
+        body.push(brick(x,y,680,if frog { 300 } else { 500 },300,200))
+    }
+    for k in 0..3i64 {
+        let x = if frog { edge+600+k*300 } else { edge+600-k*300 }
+        body.push(brick(x,edge+300*k,680,300,1500-600*k,200))
+    }
+    let tail = if frog { edge } else { edge+900 }
+    body.push(brick(tail,edge+600,680,600,300,200))
+    part(if frog { "Frog $n" } else { "Toad $n" },0,0,body,[])
+}
+
+fn pond_edition(long: bool) -> Edition {
+    let frogs = if long { 5u64 } else { 3u64 }
+    let toads = 3u64
+    let pads = frogs+toads+1
+    let b = MotionBoard {
+        cols: pads, rows: 1, cells: (1u64<<pads)-1, pitch: 2480, socket: 1960, depth: 200
+    }
+    let line: Vec<i64> = [if i < frogs { 1i64 } else if i == frogs { 0i64 } else { -1i64 } for i in 0..pads]
+    let goal: Vec<i64> = [line[pads-1-i] for i in 0..pads]
+    let moves: Vec<u64> = []
+    let solved = pond_cross(line,frogs,goal,mut moves)
+    assert solved
+    let kit = MotionKit {}
+    let x = 12800-pads.to_i64()*b.pitch/2
+    kit.add_piece(b.tray("Lily pads",true),x,13200,0,0,0)
+    for i in 0..pads {
+        if line[i] == 0 { continue }
+        let n = if i < frogs { i+1 } else { i-frogs }
+        let token = pond_piece(line[i]==1,n,b.socket-80)
+        b.seat(mut kit,token,x+300+i.to_i64()*b.pitch,9600,i)
+    }
+    let steps: Vec<str> = ["$i" for i in moves]
+    Edition {
+        slug: if long { "long-marsh" } else { "lily-hop" },
+        title: if long { "Long Marsh" } else { "Lily Hop" },
+        family: "Frogs and toads",
+        source: "University of Cambridge · NRICH Frogs",
+        url: "https://nrich.maths.org/problems/frogs",
+        setup: "From the left, set out $frogs frogs (two dots) pointing right, one empty pad and $toads toads (two bars) pointing left.",
+        goal: "Swap the teams and leave the gap between them. Follow each arrow. Step one pad into the gap or jump over one opponent to reach it. Never turn a piece.",
+        hint: if long { "Keep the teams interleaved while they pass. The gap will finish two pads left of its start." }
+              else { "After the first step, let the other side jump and then step. Look for two jumps in a row." },
+        solution: "Number the pads 1 to $pads from the left. Each number sends that pad’s occupant into the gap.\n${motion_lines(steps,8)}",
+        parts: move kit.parts, scene: move kit.scene
+    }
+}
+
+// A continuous, raised seven-segment face for the first set, and dice
+// patterns for the second. Both markings stand 1.2 mm proud of the tile.
+fn slide_marks(value: u64, dots: bool, w: i64) -> Vec<Brick> {
+    let relief: Vec<Brick> = []
+    if dots {
+        let layouts: Vec<Vec<u64>> = [
+            [4], [0,8], [0,4,8], [0,2,6,8], [0,2,4,6,8],
+            [0,2,3,5,6,8], [0,2,3,4,5,6,8], [0,1,2,3,5,6,7,8]
+        ]
+        for j in layouts[value-1] {
+            let x = w/2-910+(j%3).to_i64()*700
+            let y = w/2+490-(j/3).to_i64()*700
+            relief.push(brick(x,y,640,420,420,120))
+        }
+    } else {
+        // t/m/b are horizontal strokes. L/R are the two upper strokes,
+        // l/r the lower ones. One has a centered stem and its own foot.
+        let segments = ["","","tmbRl","tmbRr","mLRr","tmbLr","tmbLlr","tRr","tmbLRlr"]
+        let x = w/2-540
+        let y = w/2-900
+        if value == 1 {
+            relief.push(brick(x+360,y,640,360,1800,120))
+            relief.push(brick(x,y,640,1080,360,120))
+            relief.push(brick(x,y+1440,640,360,360,120))
+        } else {
+            let run = segments[value]
+            if run.contains("t") { relief.push(brick(x,y+1440,640,1080,360,120)) }
+            if run.contains("m") { relief.push(brick(x,y+720,640,1080,360,120)) }
+            if run.contains("b") { relief.push(brick(x,y,640,1080,360,120)) }
+            if run.contains("L") { relief.push(brick(x,y+720,640,360,1080,120)) }
+            if run.contains("R") { relief.push(brick(x+720,y+720,640,360,1080,120)) }
+            if run.contains("l") { relief.push(brick(x,y,640,360,1080,120)) }
+            if run.contains("r") { relief.push(brick(x+720,y,640,360,1080,120)) }
+        }
+    }
+    relief
+}
+
+fn slide_replay(start: Vec<u64>, steps: Vec<u64>, goal: Vec<u64>) -> bool {
+    let slots = start.clone()
+    if slots.len() != 9 { return false }
+    for i in 0..9u64 {
+        if !slots.contains(i) { return false }
+    }
+    for tile in steps {
+        if tile == 0 || tile > 8 { return false }
+        let src = 0u64
+        let dst = 0u64
+        for i in 0..slots.len() {
+            if slots[i] == tile { src = i }
+            if slots[i] == 0 { dst = i }
+        }
+        let dx = (src%3).to_i64()-(dst%3).to_i64()
+        let dy = (src/3).to_i64()-(dst/3).to_i64()
+        if dx*dx+dy*dy != 1 { return false }
+        slots[dst] = tile
+        slots[src] = 0
+    }
+    slots == goal
+}
+
+fn slide_layout(slots: Vec<u64>) -> str {
+    let words: Vec<str> = [if v == 0 { "·" } else { "$v" } for v in slots]
+    motion_lines(words,3)
+}
+
+fn slide_edition(dots: bool) -> Edition {
+    let start: Vec<u64> = if dots { [2,3,5, 1,4,8, 0,7,6] } else { [0,4,1, 7,6,3, 5,2,8] }
+    let goal: Vec<u64> = if dots { [1,2,3, 8,0,4, 7,6,5] } else { [1,2,3, 4,5,6, 7,8,0] }
+    let steps: Vec<u64> = if dots { [1,2,3,4,2,1,7,2,8,5,4,3,1,8,2,6,5,4,3,2] }
+                          else { [4,1,3,6,2,5,7,4,1,2,5,8] }
+    assert slide_replay(start,steps,goal)
+    let kit = MotionKit {}
+    let pitch = 2800i64
+    let wall = 320i64
+    let outside = 3*pitch+2*wall
+    let rim: Vec<Brick> = [brick(0,0,0,outside,outside,680)]
+    let pocket: Vec<Brick> = [brick(wall,wall,240,3*pitch,3*pitch,440)]
+    kit.add_piece(part("Slide tray",0,0,rim,pocket),3300,8200,0,0,0)
+    let size = pitch-60
+    for i in 0..start.len() {
+        let value = start[i]
+        if value == 0 { continue }
+        let shape = slide_marks(value,dots,size)
+        shape.push(brick(0,0,0,size,size,640))
+        let tile = part("Tile $value",0,0,shape,[])
+        let x = wall+30+(i%3).to_i64()*pitch
+        let y = wall+30+(2-i/3).to_i64()*pitch
+        let n = value-1
+        kit.add_piece(tile,13500+(n%3).to_i64()*3290,14600-(n/3).to_i64()*3290,x,y,240)
+    }
+    let key = if dots { "Count the raised dots on each tile." } else { "Keep the digits upright." }
+    let target = if dots { "Count clockwise around an empty center." } else { "Read from left to right, one row at a time." }
+    let moves: Vec<str> = ["$v" for v in steps]
+    Edition {
+        slug: if dots { "pip-spiral" } else { "number-shuffle" },
+        title: if dots { "Pip Spiral" } else { "Number Shuffle" },
+        family: "Sliding 8-puzzle",
+        source: "Wikipedia · 15 puzzle and 8 puzzle",
+        url: "https://en.wikipedia.org/wiki/15_puzzle",
+        setup: "$key Leave the space marked · empty.\n${slide_layout(start)}",
+        goal: "Slide one tile at a time straight into the gap without lifting. $target\n${slide_layout(goal)}",
+        hint: if dots { "Bring the gap up the left edge. Even a tile that reaches its goal may have to move again." }
+              else { "Take the gap across the top row, then down one space." },
+        solution: "Slide these tiles into the gap in order.\n${motion_lines(moves,8)}",
+        parts: move kit.parts, scene: move kit.scene
+    }
+}
+
+// A knight collects a counter on each landing. Visit squares with fewer
+// exits first, backtracking if one of the remaining counters gets stranded.
+fn knight_legal(a: u64, b: u64, width: u64) -> bool {
+    let dx = (a%width).to_i64()-(b%width).to_i64()
+    let dy = (a/width).to_i64()-(b/width).to_i64()
+    dx*dx+dy*dy == 5
+}
+
+fn knight_path(at: u64, edges: Vec<Vec<u64>>, mut order: Vec<u64>, move_no: u64) -> bool {
+    order[at] = move_no
+    if move_no == order.len() { return true }
+    let tried = 0u64
+    while true {
+        let best = order.len()
+        let score = 9u64
+        for candidate in edges[at] {
+            if order[candidate] != 0 || tried & (1u64<<candidate) != 0 { continue }
+            let exits = 0u64
+            for j in edges[candidate] {
+                if order[j] == 0 { exits += 1 }
+            }
+            if exits < score {
+                score = exits
+                best = candidate
+            }
+        }
+        if best == order.len() { break }
+        if knight_path(best,edges,mut order,move_no+1) { return true }
+        tried |= 1u64<<best
+    }
+    order[at] = 0
+    false
+}
+
+fn knight_order(b: MotionBoard, start: u64) -> Vec<u64> {
+    let n = b.cols*b.rows
+    let edges: Vec<Vec<u64>> = []
+    for i in 0..n {
+        let moves: Vec<u64> = []
+        for j in 0..n {
+            if knight_legal(i,j,b.cols) { moves.push(j) }
+        }
+        edges.push(move moves)
+    }
+    let order = Vec.filled<u64>(n,0)
+    if knight_path(start,edges,mut order,1) { return order }
+    []
+}
+
+// A raised chess knight in profile, with a square eye. No muzzle overhang,
+// since the entire silhouette grows out of the flat face of a tile.
+fn knight_token(w: i64) -> Part {
+    let body: Vec<Brick> = [
+        brick(0,0,0,w,w,540),
+        brick(180,160,540,1200,200,680),
+        brick(460,360,540,820,240,680),
+        brick(660,600,540,560,580,680),
+        brick(400,800,540,740,500,680),
+        brick(160,700,540,400,340,680),
+        brick(920,1300,540,220,160,680)
+    ]
+    part("Knight",0,0,body,[brick(520,1040,540,180,160,680)])
+}
+
+fn knight_edition(square: bool) -> Edition {
+    let cols = if square { 5u64 } else { 4u64 }
+    let rows = if square { 5u64 } else { 3u64 }
+    let n = cols*rows
+    let b = MotionBoard {
+        cols, rows, cells: (1u64<<n)-1, pitch: 2120, socket: 1680, depth: 200
+    }
+    let start = if square { n/2 } else { 0u64 }
+    let order = knight_order(b,start)
+    assert order.len() == n
+    let kit = MotionKit {}
+    let base_x = 12800-cols.to_i64()*2100-350
+    let base_y = 12800-rows.to_i64()*1060
+    kit.add_piece(b.tray("Courtyard",false),base_x,base_y,0,0,0)
+    let w = b.socket-80
+    for i in 0..n {
+        let px = 13500+(i%cols).to_i64()*2120
+        let py = base_y+260+(rows-1-i/cols).to_i64()*2120
+        if i == start {
+            b.seat(mut kit,knight_token(w),px,py,i)
+        } else {
+            let marker: Vec<Brick> = [
+                brick(0,0,0,w,w,360),
+                brick(300,300,360,w-600,w-600,400)
+            ]
+            b.seat(mut kit,part("Counter ${i+1}",0,0,marker,[]),px,py,i)
+        }
+    }
+    let grid: Vec<str> = [if v < 10 { " $v" } else { "$v" } for v in order]
+    let where = if square { "in the center" } else { "in the top left corner of the four-wide board" }
+    Edition {
+        slug: if square { "crown-chase" } else { "courtyard" },
+        title: if square { "Crown Chase" } else { "Courtyard" },
+        family: "Knight’s tour",
+        source: "Wolfram MathWorld · Knight Graph",
+        url: "https://mathworld.wolfram.com/KnightGraph.html",
+        setup: "Place the horse $where. Put one counter in every other well.",
+        goal: "Collect every counter. Jump two squares along a row or column and one square to the side. Land only on a counter and take it off the board.",
+        hint: if square { "Count the exits from each possible landing. Pick a square with very few ways out before it gets cut off." }
+              else { "The two middle squares each lead to just two corners. Save a way in and a way out." },
+        solution: "Start at 1. Visit the squares in numerical order.\n${motion_lines(grid,cols)}",
+        parts: move kit.parts, scene: move kit.scene
+    }
+}
+
+pub fn motion_editions() -> Vec<Edition> {
+    [
+        hanoi_edition(false), hanoi_edition(true),
+        peg_edition(false), peg_edition(true),
+        pond_edition(false), pond_edition(true),
+        slide_edition(false), slide_edition(true),
+        knight_edition(false), knight_edition(true)
+    ]
+}
+
+test "motion plates and scenes keep the same pieces in order" {
+    let editions = motion_editions()
+    assert editions.len() == 10
+    for e in editions {
+        assert valid_plate(e.parts)
+        assert e.parts.len() == e.scene.len()
+        for i in 0..e.parts.len() {
+            assert e.parts[i].name == e.scene[i].name
+            assert e.parts[i].volume == e.scene[i].volume
+            let pos = bounds(e.scene[i].faces).low
+            assert placed(e.parts[i],pos.x,pos.y,pos.z).faces == e.scene[i].faces
+        }
+    }
+}
+
+test "motion Hanoi directions move real rings in size order and obey the relay rule" {
+    for relay in [false,true] {
+        let e = hanoi_edition(relay)
+        let stacks: Vec<Vec<i64>> = [[],[],[]]
+        for i in 1..e.scene.len() {
+            let box = bounds(e.scene[i].faces)
+            let width = box.high.x-box.low.x
+            if i > 1 { assert width < stacks[0][i-2] }
+            stacks[0].push(width)
+        }
+        // Read the arrows that the player sees, one top ring at a time.
+        let lines = e.solution.split("\n")
+        for row in 1..lines.len() {
+            for step in lines[row].split("  ") {
+                let ends = step.split("→")
+                assert ends.len() == 2
+                let from = ends[0].byte(0).to_u64()-65
+                let to = ends[1].byte(0).to_u64()-65
+                assert from != to && (!relay || from == 1 || to == 1)
+                let width = stacks[from].pop()?
+                let count = stacks[to].len()
+                if count > 0 { assert width < stacks[to][count-1] }
+                stacks[to].push(width)
+            }
+        }
+        assert stacks[2].len() == e.parts.len()-1
+    }
+}
+
+test "motion pegs cannot wrap across rows or land on a missing corner" {
+    let b = peg_board([".##.","####","####",".##."])
+    let jumps = peg_jumps(b)
+    let answer: Vec<PegJump> = []
+    let dead = Set.new<u64>()
+    assert !peg_clear((1u64<<7)|(1u64<<8),jumps,mut answer,mut dead)
+    assert !peg_clear((1u64<<1)|(1u64<<2),jumps,mut answer,mut dead)
+    assert peg_clear((1u64<<4)|(1u64<<5),jumps,mut answer,mut dead)
+    assert answer.len() == 1 && answer[0].landing == 6
+}
+
+test "motion pond pieces cannot reverse or jump teammates" {
+    let line: Vec<i64> = [1,1,0,-1,-1]
+    assert !pond_move(mut line,0,2)
+    assert !pond_move(mut line,4,2)
+    assert pond_move(mut line,1,2)
+    assert !pond_move(mut line,2,1)
+    assert pond_move(mut line,3,1)
+    assert line[1] == -1 && line[2] == 1 && line[3] == 0
+}
+
+test "motion tiles are marked and only slide by one shared edge" {
+    let start: Vec<u64> = [0,4,1, 7,6,3, 5,2,8]
+    assert !slide_replay(start,[6],[6,4,1, 7,0,3, 5,2,8])
+    assert !slide_replay(start,[1],[1,4,0, 7,6,3, 5,2,8])
+    assert slide_replay(start,[4],[4,0,1, 7,6,3, 5,2,8])
+    for dots in [false,true] {
+        let e = slide_edition(dots)
+        let faces: Vec<Vec<Triangle>> = []
+        for i in 1..e.parts.len() {
+            let tile = placed(e.parts[i],0,0,0)
+            assert bounds(tile.faces).high.z > 640
+            assert !faces.contains(tile.faces)
+            faces.push(move tile.faces)
+        }
+        assert faces.len() == 8
+    }
+}
+
+test "motion knight tours visit every square once from the indicated start" {
+    for square in [false,true] {
+        let e = knight_edition(square)
+        let cols = if square { 5u64 } else { 4u64 }
+        let visits = Vec.filled<u64>(e.scene.len(),0)
+        let lines = e.solution.split("\n")
+        let cell = 0u64
+        for row in 1..lines.len() {
+            for word in lines[row].split(" ") {
+                if word == "" { continue }
+                let step = std.text.parse_u64(word)?
+                assert step > 0 && visits[step] == 0
+                visits[step] = cell+1
+                cell += 1
+            }
+        }
+        assert cell == e.scene.len()-1 && e.scene[visits[1]].name == "Knight"
+        for i in 2..visits.len() {
+            assert knight_legal(visits[i-1]-1,visits[i]-1,cols)
+        }
+    }
+}

@@ -46,5 +46,3 @@ pub fn letter(i: u64) -> str {
     let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     alphabet[i..i+1].clone()
 }
-
-pub fn slugs() -> Vec<str> { ["duet","fit-key","loom","sidetrack","switchback"] }

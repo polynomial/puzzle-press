@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fffefa">
+<title>Sidetrack · Puzzle Press</title>
+<meta name="description" content="Clear a jam in fifteen slides. Get the striped block through the right-hand gate.">
+<meta property="og:title" content="Sidetrack · Puzzle Press">
+<meta property="og:description" content="Clear a jam in fifteen slides. Get the striped block through the right-hand gate.">
+<meta property="og:image" content="https://puzzles.huugs.org/gallery/sidetrack.jpg">
+<link rel="icon" href="mark.svg">
+<link rel="preload" href="fonts/DM-Sans.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="cube" viewBox="0 0 24 24"><path d="M3 7 12 2l9 5v10l-9 5-9-5zm0 0 9 5 9-5m-9 5v10"/></symbol>
+<symbol id="roll" viewBox="0 0 24 24"><circle cx="10" cy="12" r="8"/><circle cx="10" cy="12" r="3"/><path d="M10 4h4a8 8 0 0 1 0 16h-4m5-1 7 2"/></symbol>
+<symbol id="plate" viewBox="0 0 24 24"><path d="m2 14 10-5 10 5-10 5zm0 4 10 5 10-5M7 3v5m5-7v4m5-2v5"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M5 5l14 14M5 19 19 5" stroke-width="3.7"/></symbol>
+</svg>
+<header><nav class="wrap">
+<a class="brand" href="index.html"><img src="mark.svg" alt="" width="36" height="38">Puzzle Press</a>
+<a class="library-link" href="index.html#library">Library</a>
+<a href="printing.html">Print guide</a>
+<a class="repository" href="https://github.com/polynomial/puzzle-press">GitHub <span>↗</span></a>
+<a class="button kit" aria-label="Download the full offline kit as a ZIP" href="https://github.com/polynomial/puzzle-press/releases/latest/download/puzzle-press.zip"><svg><use href="#download"/></svg> Download all</a>
+</nav></header>
+<main class="wrap"><a class="back" href="index.html#library"><svg><use href="#arrow"/></svg> Puzzle library</a>
+<article class="detail">
+<div>
+<div class="views">
+<input type="radio" name="shot" id="assembled" checked aria-label="Model view">
+<a href="gallery/sidetrack.jpg" title="Open full-size model render"><img src="gallery/sidetrack.jpg" alt="Sidetrack in play"></a>
+<input type="radio" name="shot" id="mono" aria-label="Single-color print">
+<a href="gallery/sidetrack-pla.jpg" title="Open full-size one-color render"><img src="gallery/sidetrack-pla.jpg" alt="Sidetrack printed in one color"></a>
+<input type="radio" name="shot" id="bed" aria-label="Print layout">
+<a href="gallery/sidetrack-plate.jpg" title="Open full-size print layout"><img src="gallery/sidetrack-plate.jpg" alt="All Sidetrack parts arranged for printing"></a>
+<div class="thumbs"><label for="assembled"><img src="gallery/sidetrack.jpg" alt="">Model</label><label for="mono"><img src="gallery/sidetrack-pla.jpg" alt="">One color</label><label for="bed"><img src="gallery/sidetrack-plate.jpg" alt="">Plate</label></div>
+</div>
+<p class="caption">Digital renders · Choose One color to see a single-spool print.</p>
+</div>
+<div class="info"><p class="eyebrow">Sliding blocks</p>
+<h1>Sidetrack</h1>
+<p class="goal">Clear a jam in fifteen slides. Get the striped block through the right-hand gate.</p>
+<div class="stats"><span><svg aria-hidden='true'><use href='#cube'/></svg>12 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 52m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>68.2 g</span></div>
+<div class="actions"><a class="button primary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/sidetrack-a1.3mf"><svg><use href="#download"/></svg> Download A1 project <span>3MF</span></a>
+<a class="secondary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/sidetrack.stl">STL <svg><use href="#download"/></svg></a>
+<a class="secondary" href="https://github.com/polynomial/puzzle-press/releases/latest/download/sidetrack.3mf">Plain 3MF <svg><use href="#download"/></svg></a></div>
+<p class="caption">Sliced in Bambu Studio · Time and PLA are estimates. Physical fit is unverified.</p>
+<details><summary>Print settings</summary><p>Bambu Lab A1, 0.4 mm nozzle, Generic PLA, textured PEI, 0.20 mm Standard. Keep the supplied orientation and scale. No brim or supports. Slice and inspect the preview in Studio.</p><a href="printing.html">Print guide and phone instructions ↗</a></details>
+<details open><summary>How to play</summary><p class='copy'>Match lengths to the setup diagram. The recessed stripe faces the gate. Each block slides along its long axis only. A continuous slide of any distance is one move. Never lift or turn a block.</p><img class='diagram' src='art/slide-0.svg' alt='Starting layout with gate at right'></details>
+<details><summary>Give me a hint</summary><p class='copy'>Move E one space left to start. Identical pieces can trade labels before you play.</p></details>
+<details><summary>Reveal a solution</summary><p class='copy'>Follow one block at a time, then pull A through the gate.</p><div class='sequence' role='group' aria-label='Sidetrack solution'>
+<input type='radio' name='slide' id='step-0' aria-label='Start' checked><div class='step'><img src='art/slide-0.svg' alt='Board at Start'><div class='controls'><span aria-hidden='true'>←</span><b>Start</b><label for='step-1' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-1' aria-label='1/15 · E ← 1'><div class='step'><img src='art/slide-1.svg' alt='Board at 1/15 · E ← 1'><div class='controls'><label for='step-0' aria-label='Previous move'>←</label><b>1/15 · E ← 1</b><label for='step-2' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-2' aria-label='2/15 · G ↑ 1'><div class='step'><img src='art/slide-2.svg' alt='Board at 2/15 · G ↑ 1'><div class='controls'><label for='step-1' aria-label='Previous move'>←</label><b>2/15 · G ↑ 1</b><label for='step-3' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-3' aria-label='3/15 · I ↓ 1'><div class='step'><img src='art/slide-3.svg' alt='Board at 3/15 · I ↓ 1'><div class='controls'><label for='step-2' aria-label='Previous move'>←</label><b>3/15 · I ↓ 1</b><label for='step-4' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-4' aria-label='4/15 · K → 1'><div class='step'><img src='art/slide-4.svg' alt='Board at 4/15 · K → 1'><div class='controls'><label for='step-3' aria-label='Previous move'>←</label><b>4/15 · K → 1</b><label for='step-5' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-5' aria-label='5/15 · H ↑ 3'><div class='step'><img src='art/slide-5.svg' alt='Board at 5/15 · H ↑ 3'><div class='controls'><label for='step-4' aria-label='Previous move'>←</label><b>5/15 · H ↑ 3</b><label for='step-6' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-6' aria-label='6/15 · K ← 1'><div class='step'><img src='art/slide-6.svg' alt='Board at 6/15 · K ← 1'><div class='controls'><label for='step-5' aria-label='Previous move'>←</label><b>6/15 · K ← 1</b><label for='step-7' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-7' aria-label='7/15 · I ↑ 1'><div class='step'><img src='art/slide-7.svg' alt='Board at 7/15 · I ↑ 1'><div class='controls'><label for='step-6' aria-label='Previous move'>←</label><b>7/15 · I ↑ 1</b><label for='step-8' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-8' aria-label='8/15 · D → 3'><div class='step'><img src='art/slide-8.svg' alt='Board at 8/15 · D → 3'><div class='controls'><label for='step-7' aria-label='Previous move'>←</label><b>8/15 · D → 3</b><label for='step-9' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-9' aria-label='9/15 · F ↓ 2'><div class='step'><img src='art/slide-9.svg' alt='Board at 9/15 · F ↓ 2'><div class='controls'><label for='step-8' aria-label='Previous move'>←</label><b>9/15 · F ↓ 2</b><label for='step-10' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-10' aria-label='10/15 · K ← 3'><div class='step'><img src='art/slide-10.svg' alt='Board at 10/15 · K ← 3'><div class='controls'><label for='step-9' aria-label='Previous move'>←</label><b>10/15 · K ← 3</b><label for='step-11' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-11' aria-label='11/15 · F ↑ 1'><div class='step'><img src='art/slide-11.svg' alt='Board at 11/15 · F ↑ 1'><div class='controls'><label for='step-10' aria-label='Previous move'>←</label><b>11/15 · F ↑ 1</b><label for='step-12' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-12' aria-label='12/15 · D ← 2'><div class='step'><img src='art/slide-12.svg' alt='Board at 12/15 · D ← 2'><div class='controls'><label for='step-11' aria-label='Previous move'>←</label><b>12/15 · D ← 2</b><label for='step-13' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-13' aria-label='13/15 · C ↓ 3'><div class='step'><img src='art/slide-13.svg' alt='Board at 13/15 · C ↓ 3'><div class='controls'><label for='step-12' aria-label='Previous move'>←</label><b>13/15 · C ↓ 3</b><label for='step-14' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-14' aria-label='14/15 · H ↓ 2'><div class='step'><img src='art/slide-14.svg' alt='Board at 14/15 · H ↓ 2'><div class='controls'><label for='step-13' aria-label='Previous move'>←</label><b>14/15 · H ↓ 2</b><label for='step-15' aria-label='Next move'>→</label></div></div>
+<input type='radio' name='slide' id='step-15' aria-label='15/15 · A → 4'><div class='step'><img src='art/slide-15.svg' alt='Board at 15/15 · A → 4'><div class='controls'><label for='step-14' aria-label='Previous move'>←</label><b>15/15 · A → 4</b><span aria-hidden='true'>→</span></div></div>
+</div></details>
+
+</div>
+</article>
+<section class="more"><h2>More puzzles</h2><div class="cards"><a class='card original' href='loom.html'><div class='picture'><img loading='lazy' src='gallery/loom.jpg' alt='Loom model'><img loading='lazy' src='gallery/loom-plate.jpg' alt='Loom plate'></div><div class='legend'><div><h3>Loom</h3><p>Notched lattice</p></div><b><svg aria-hidden='true'><use href='#arrow'/></svg></b></div><div class='stats'><span><svg aria-hidden='true'><use href='#cube'/></svg>6 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 6m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>33.8 g</span></div></a>
+<a class='card original' href='duet.html'><div class='picture'><img loading='lazy' src='gallery/duet.jpg' alt='Duet model'><img loading='lazy' src='gallery/duet-plate.jpg' alt='Duet plate'></div><div class='legend'><div><h3>Duet</h3><p>Double packing</p></div><b><svg aria-hidden='true'><use href='#arrow'/></svg></b></div><div class='stats'><span><svg aria-hidden='true'><use href='#cube'/></svg>8 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 28m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>49.7 g</span></div></a>
+<a class='card original' href='switchback.html'><div class='picture'><img loading='lazy' src='gallery/switchback.jpg' alt='Switchback model'><img loading='lazy' src='gallery/switchback-plate.jpg' alt='Switchback plate'></div><div class='legend'><div><h3>Switchback</h3><p>Snake cube</p></div><b><svg aria-hidden='true'><use href='#arrow'/></svg></b></div><div class='stats'><span><svg aria-hidden='true'><use href='#cube'/></svg>27 parts</span><span><svg aria-hidden='true'><use href='#clock'/></svg>1h 50m</span><span><svg aria-hidden='true'><use href='#roll'/></svg>44.9 g</span></div></a>
+</div></section>
+</main>
+<footer class="wrap"><div><a class="brand" href="index.html"><img src="mark.svg" alt="" width="28" height="30">Puzzle Press</a><p>Modeled, solved and rendered in Blood.</p></div>
+<div><a href="printing.html">Print guide</a><a href="fit-key.html">Fit Key</a><a href="https://github.com/polynomial/puzzle-press">Source ↗</a><a href="slice-check.txt">Slice log</a></div></footer>
+</body></html>

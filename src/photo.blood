@@ -1,0 +1,293 @@
+/// An orthographic product view of the triangles sent to the slicer.
+/// Depth increases with height above the table. A second projection from
+/// the key light provides shadows, including those inside recessed details.
+namespace press
+
+@derive(Copy)
+struct Lens {
+    scale: f64 = 1.0
+    dx: f64 = 0.0
+    dy: f64 = 0.0
+    ct: f64 = 0.894427
+    st: f64 = 0.447214
+    tilt: f64 = 0.72
+    rise: f64 = 0.693974
+}
+
+fn screen(cam: Lens, p: Vertex) -> Position {
+    let x = p.x.to_f64()*cam.scale
+    let y = p.y.to_f64()*cam.scale
+    let z = p.z.to_f64()*cam.scale
+    Position { x: cam.dx + cam.ct*x + cam.st*y, y: cam.dy + (cam.st*x - cam.ct*y)*cam.tilt - cam.rise*z, z }
+}
+
+fn frame(parts: Vec<Part>, wide: u64, tall: u64, flat: bool) -> Lens {
+    let cam = if flat { Lens { ct: 0.990268, st: 0.139173, tilt: 0.91, rise: 0.414608 } } else { Lens {} }
+    let left = 1e9
+    let right = -1e9
+    let top = 1e9
+    let bottom = -1e9
+    for p in parts {
+        for t in p.faces {
+            for corner in [t.a,t.b,t.c] {
+                let v = screen(cam,corner)
+                left = std.num.min(left,v.x)
+                right = std.num.max(right,v.x)
+                top = std.num.min(top,v.y)
+                bottom = std.num.max(bottom,v.y)
+            }
+        }
+    }
+    cam.scale = std.num.min(0.83*wide.to_f64()/(right-left), 0.78*tall.to_f64()/(bottom-top))
+    cam.dx = (wide.to_f64() - (left+right)*cam.scale)*0.5
+    cam.dy = (tall.to_f64() - (bottom+top)*cam.scale)*0.5
+    cam
+}
+
+struct Raster {
+    w: u64
+    h: u64
+    depth: Vec<f64>
+    tag: Vec<u64>
+}
+
+fn new_raster(w: u64, h: u64) -> Raster {
+    Raster { w,h,depth: Vec.filled<f64>(w*h,-0.01),tag: Vec.filled<u64>(w*h,0) }
+}
+
+fn raster_triangle(mut buf: Raster, a: Position, b: Position, c: Position, tag: u64) {
+    let bx = b.x-a.x
+    let by = b.y-a.y
+    let cx = c.x-a.x
+    let cy = c.y-a.y
+    let det = bx*cy - by*cx
+    if det >= -0.0000001 { return }
+    let x0 = std.num.max(0.0,std.num.min(a.x,std.num.min(b.x,c.x))).to_u64()
+    let y0 = std.num.max(0.0,std.num.min(a.y,std.num.min(b.y,c.y))).to_u64()
+    let x1 = std.num.min(buf.w, std.num.max(0.0,std.num.max(a.x,std.num.max(b.x,c.x))).to_u64()+1)
+    let y1 = std.num.min(buf.h, std.num.max(0.0,std.num.max(a.y,std.num.max(b.y,c.y))).to_u64()+1)
+    if x0>=x1 || y0>=y1 { return }
+    let inv = 1.0/det
+    for y in y0..y1 {
+        let v = y.to_f64()+0.5-a.y
+        for x in x0..x1 {
+            let u = x.to_f64()+0.5-a.x
+            let f = (u*cy - v*cx)*inv
+            let g = (v*bx - u*by)*inv
+            if f >= -0.0000001 && g >= -0.0000001 && f+g <= 1.0000001 {
+                let z = a.z + f*(b.z-a.z) + g*(c.z-a.z)
+                let i = y*buf.w+x
+                if z > buf.depth[i] {
+                    buf.depth[i] = z
+                    buf.tag[i] = tag
+                }
+            }
+        }
+    }
+}
+
+fn light_view(cam: Lens, q: Position) -> Position {
+    Position { x: q.x+q.z*0.58, y: q.y+q.z*(cam.rise+0.24), z: q.z }
+}
+
+fn fill_views(parts: Vec<Part>, cam: Lens, mut buf: Raster, mut light: Raster) {
+    for index in 0..parts.len() {
+        for t in parts[index].faces {
+            let a = screen(cam,t.a)
+            let b = screen(cam,t.b)
+            let c = screen(cam,t.c)
+            let side = if t.a.z == t.b.z && t.b.z == t.c.z { 0u64 }
+                else if t.a.x == t.b.x && t.b.x == t.c.x { 1u64 } else { 2u64 }
+            raster_triangle(mut buf,a,b,c,4*(index+1)+side)
+            raster_triangle(mut light,light_view(cam,a),light_view(cam,b),light_view(cam,c),1)
+        }
+    }
+}
+
+@derive(Copy)
+struct Tint { r: f64, g: f64, b: f64 }
+
+fn color(code: u64) -> Tint {
+    Tint { r: (code >> 16).to_f64(),g: ((code >> 8)&255).to_f64(),b: (code&255).to_f64() }
+}
+
+fn inks(slug: str, count: u64, variation: u64, flat: bool) -> Vec<Tint> {
+    let sets: Vec<Vec<u64>> = [
+        [0xff6332,0x25434a,0xffb32d,0x1b9b92,0xff8751,0x235d72,0xffda95,0xd74b2e],
+        [0x154f47,0xfac248,0xe7f3d6,0x40aa89,0xf5b539,0x3b8276,0xfff1c7],
+        [0xffb22e,0x583333,0xeb5832,0xffe296,0xdd7339,0x663329],
+        [0x3056b5,0xa2c4ff,0xff9d25,0xfaf2d0,0x568eee,0xff7335],
+        [0xa73838,0xffcd94,0xff674c,0xfcebc9,0xd94e38,0xed9042]
+    ]
+    let palette = if slug=="keep-watch" { 1u64 } else { variation%sets.len() }
+    let set = sets[palette]
+    let bg: Vec<u64> = [0xf0ece4,0xe6eee9,0xf9ecd9,0xe5ebf3,0xf5e5df]
+    let result = [color(if flat { 0xe9e8e2 } else { bg[palette] })]
+    for i in 0..count {
+        let ink = if flat { 0xff824c } else if slug=="loom" || slug=="fit-key" {
+            if i<count/2 { 0xff6332 } else { 0xffb636 }
+        } else if slug=="switchback" { set[(i/3)%set.len()] }
+        else if slug=="duet" { [0x263943u64,0xff6332,0xffa724,0xf04141,0xdc3037,0xff8c37,0xff5146,0xf66331][i] }
+        else if slug=="sidetrack" && i==1 { 0xff4c25 } else { set[i%set.len()] }
+        result.push(color(ink))
+    }
+    result
+}
+
+fn byte_channel(c: f64) -> u8 {
+    std.num.min(255.0,std.num.max(0.0,c+0.5)).to_u8()
+}
+
+fn lighting(buf: Raster, light: Raster, cam: Lens, x: u64, y: u64, i: u64, noise: f64) -> f64 {
+    let z = buf.depth[i]
+    let tag = buf.tag[i]
+    let side = tag%4
+    let sx = x.to_f64() + 0.58*z
+    let sy = y.to_f64() + (cam.rise+0.24)*z
+    let strength: f64 = 0.0
+    if sx >= 0.0 && sy>=0.0 && sx<buf.w.to_f64() && sy<buf.h.to_f64() {
+        let rough = 1.0+noise*0.4
+        let radius = 26.0*rough
+        let steps: f64 = 0.0
+        for ay in -2i64..=2i64 {
+            for ax in -2i64..=2i64 {
+                if ax*ax+ay*ay>5 { continue }
+                let tx = sx+(ax.to_f64()+noise)*radius*0.48
+                let ty = sy+(ay.to_f64()-noise)*radius*0.48
+                if tx>=0.0 && tx<buf.w.to_f64() && ty>=0.0 && ty<buf.h.to_f64() {
+                    let delta_z = light.depth[ty.to_u64()*buf.w+tx.to_u64()] - z
+                    if delta_z>0.6 { strength += std.num.min(1.0,delta_z/12.0) }
+                }
+                steps += 1.0
+            }
+        }
+        strength /= steps
+    }
+    let occ: f64 = 0.0
+    let rim: f64 = 0.0
+    if x>44 && y>44 && x+44<buf.w && y+44<buf.h {
+        let w = buf.w
+        for d in [1u64,w,w+1,w-1] {
+            for step in [2.0f64,7.0,22.0] {
+                let r = (step*(1.0+noise*1.75)).to_u64()+1
+                for j in [i+d*r,i-d*r] {
+                    let dz = buf.depth[j]-z
+                    if dz>0.5 && buf.tag[j]!=tag {
+                        occ += std.num.min(1.0,dz/r.to_f64())
+                    }
+                }
+            }
+            if tag>0 {
+                for j in [i+d,i-d] {
+                    if buf.tag[j]!=tag {
+                        if buf.depth[j]<z { rim+=0.082 } else { rim-=0.025 }
+                    }
+                }
+            }
+        }
+    }
+    let diffuse = if side==1 { 0.69 } else if side==2 { 0.85 } else { 1.0 }
+    let layer = if side!=0 && (z*0.48).to_i64()%2==0 { 0.029 } else { 0.0 }
+    let gradient = 1.044 - 0.053*x.to_f64()/buf.w.to_f64() - 0.043*y.to_f64()/buf.h.to_f64()
+    (diffuse * (1.0 - strength*0.216) * (1.0 - occ*0.019) + rim - layer)*gradient
+}
+
+fn photograph(parts: Vec<Part>, colors: Vec<Tint>, width: u64, flat: bool) -> image.Image {
+    let w = width*2
+    let h = width*3/2
+    let cam = frame(parts,w,h,flat)
+    let buf = new_raster(w,h)
+    let light = new_raster(w,h)
+    fill_views(parts,cam,mut buf,mut light)
+    let pixels: Vec<u8> = Vec.with_capacity_u8(w*h)
+    let seed = 67853u64
+    for row in 0..h/2 {
+        for col in 0..w/2 {
+            let r: f64 = 0.0
+            let g: f64 = 0.0
+            let b: f64 = 0.0
+            for k in 0..4u64 {
+                let x = col*2 + k%2
+                let y = row*2 + k/2
+                let i = y*w+x
+                seed = (seed*48271)%2147483647
+                let noise = seed.to_f64()/2147483647.0 - 0.5
+                let value = lighting(buf,light,cam,x,y,i,noise)
+                let swatch = colors[buf.tag[i]/4]
+                let fleck = noise * (if buf.tag[i]==0 { 3.8 } else { 14.0 })
+                r += swatch.r*value + fleck
+                g += swatch.g*value + fleck
+                b += swatch.b*value + fleck
+            }
+            pixels.push(byte_channel(r*0.25))
+            pixels.push(byte_channel(g*0.25))
+            pixels.push(byte_channel(b*0.25))
+            pixels.push(255)
+        }
+    }
+    image.Image { w: width.to_u32(), h: (h/2).to_u32(), pixels: move pixels }
+}
+
+pub fn render_view(slug: str, parts: Vec<Part>, variant: u64, flat: bool)
+    needs { std.sys.Fs } fails { image.Error, std.sys.IoError } {
+    let name = if flat { "$slug-plate" } else { slug.clone() }
+    let size = if flat { 720u64 } else { 960u64 }
+    let raster = photograph(parts,inks(slug,parts.len(),variant,flat),size,flat)
+    std.sys.Fs.make_dir_all("docs/gallery")?
+    std.sys.Fs.write("docs/gallery/$name.jpg",image.jpeg_encode(raster,92)?)?
+}
+
+// Show the single-spool result. For the two packing families that start
+// unpacked, use the verified answer rather than the loose pieces.
+fn assembled_pla(e: Edition) -> Vec<Part> {
+    if e.slug=="manta-ray" || e.slug=="high-court" {
+        let grid = form_pent_answer(e.slug=="high-court")
+        let parts: Vec<Part> = [placed(e.parts[0],0,0,0)]
+        for i in 0..FORM_PENT_NAMES.len() {
+            let label = FORM_PENT_NAMES[i..i+1].clone()
+            let cells = form_pent_cells(grid,label)
+            let p = form_block(label,cells,1200,640,point(20,20,0))
+            let box = bounds(p.faces)
+            parts.push(placed(p,box.low.x+260,box.low.y+260,200))
+        }
+        return parts
+    }
+    if e.slug=="sea-keep" || e.slug=="weather-vane" {
+        let parts: Vec<Part> = [placed(e.parts[0],0,0,0)]
+        let shapes = form_soma_blocks()
+        for step in form_soma_order(e.slug=="sea-keep") {
+            let p = reorient(e.parts[step.piece+1],form_turn(point(1,0,0),step.turn),form_turn(point(0,1,0),step.turn))
+            let low = point(10,10,10)
+            for c in form_cells(shapes[step.piece]) {
+                let v = form_move(c,step.turn,step.offset)
+                low = point(std.num.min(v.x,low.x),std.num.min(v.y,low.y),std.num.min(v.z,low.z))
+            }
+            parts.push(placed(p,280+1600*low.x,280+1600*low.y,240+1600*low.z))
+        }
+        return parts
+    }
+    e.scene.clone()
+}
+
+pub fn render_pla(e: Edition,i: u64)
+    needs { std.sys.Fs } fails { image.Error, std.sys.IoError } {
+    let colors = [0xed632cu64,0x28a695,0xffb03f,0x568be5,0xe46649]
+    let parts = assembled_pla(e)
+    let swatches = Vec.filled<Tint>(parts.len()+1,color(colors[i%5]))
+    swatches[0] = color(0xf0eee9)
+    let raster = photograph(parts,swatches,960,false)
+    std.sys.Fs.write("docs/gallery/${e.slug}-pla.jpg",image.jpeg_encode(raster,92)?)?
+}
+
+test "the assembled views account for the printed parts and their volumes" {
+    for e in editions(solve(patterns())) {
+        let model = assembled_pla(e)
+        assert e.parts.len()==model.len() && model.len()==e.scene.len()
+        let original = [p.volume for p in e.parts]
+        let assembled = [p.volume for p in model]
+        original.sort()
+        assembled.sort()
+        assert original==assembled
+        for p in model { assert valid_surface(p) }
+    }
+}

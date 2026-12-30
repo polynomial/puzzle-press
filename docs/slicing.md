@@ -2,7 +2,7 @@
 
 ## On a phone
 
-Save [the catalog](https://www.huugs.com/puzzle-press/) to your home screen. Each dark button downloads an A1 project from GitHub. If your browser shows a preview, use its download or share menu. Save the file to Files or Downloads and share it with a computer running Bambu Studio.
+Save [the catalog](https://puzzles.huugs.org/) to your home screen. Open a puzzle and tap **Download A1 project**. If your browser shows a preview, use its download or share menu. Save the file to Files or Downloads and share it with a computer running Bambu Studio.
 
 For a repeat, a cloud print may be available in **Bambu Handy → Me → Print History → Print Again** on the same account. Check the bed, filament and job before confirming. [Users describe the reprint control here](https://github.com/bambulab/BambuStudio/issues/5889).
 
@@ -17,19 +17,22 @@ For a repeat, a cloud print may be available in **Bambu Handy → Me → Print H
 
 ## What was checked
 
-[Bambu Studio 02.09.02.65](https://github.com/bambulab/BambuStudio/releases/tag/v02.09.02.65) on Apple Silicon produced one plate of temporary G-code for each of the [15 files](slice-check.txt). The native projects were reopened with their own embedded presets. The CLI in macOS Studio 02.02.00.85 crashed during plate setup on this machine. The newer version completed the same task.
+[Bambu Studio 02.09.02.65](https://github.com/bambulab/BambuStudio/releases/tag/v02.09.02.65) on Apple Silicon produced one plate of temporary G-code for each of the [135 files](slice-check.txt). The native projects were reopened with their own embedded presets. The CLI in macOS Studio 02.02.00.85 crashed during plate setup on this machine. The newer version completed the same task.
 
 The checker confirms the effective preset values, nonzero layers and the object count for each 3MF. G-code and local configuration stay out of Git. Slicer estimates can change with software, spool, calibration and printer settings. No physical fit, print, cord movement or Handy reprint is verified yet.
 
 ## Rebuild projects locally
 
-Run these commands from the repository root. The first command rebuilds the solids and the player guide. Only the two `slice` commands require Bambu Studio. The helper uses `/Applications/BambuStudio.app` by default. For a different installation pass both `--studio` with its executable and `--profiles` with the matching `Contents/Resources/profiles/BBL` directory.
+Run these commands from the repository root. The first command rebuilds the solids and the player guide. The final check reads the new log to give each page its print estimates. Only the two `slice` commands require Bambu Studio. The helper uses `/Applications/BambuStudio.app` by default. For a different installation pass both `--studio` with its executable and `--profiles` with the matching `Contents/Resources/profiles/BBL` directory.
 
 ```sh
 nix develop -c blood run --release -- generate
 nix develop -c blood run --release -- slice --export prints/*.3mf
+nix develop -c blood run --release -- render
+nix develop -c blood build press.main --release -o build/press
+nix develop -c build/press slice prints/*.3mf prints/*.stl prints/a1/*.3mf > build/slice-check.txt &&
+  mv build/slice-check.txt docs/slice-check.txt
 nix develop -c blood run --release -- check
-nix develop -c blood run --release -- slice prints/*.3mf prints/*.stl prints/a1/*.3mf > docs/slice-check.txt
 ```
 
 For each plain 3MF, `--export` saves a Studio project, reopens it, compares the geometry and slices it with embedded settings before replacing that project in `prints/a1/`. Each slice has an isolated working directory under `build/slicing/` and sends no print job. Studio writes dates and object IDs into native projects, so the checker compares geometry and effective settings. The plain files rebuild deterministically.
